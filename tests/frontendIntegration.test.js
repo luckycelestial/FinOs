@@ -103,3 +103,40 @@ test('Frontend integer paise helper rejects insufficient funds cleanly', () => {
   assert.throws(() => subtractPaise(bal, toPaise(150)), /insufficient/i);
   assert.equal(fromPaise(subtractPaise(bal, toPaise(25.5))), 74.5);
 });
+
+test('App and ProfilePage render non-empty markup across all standalone PWA routes', async () => {
+  const { createServer } = await import('vite');
+  const React = (await import('react')).default;
+  const { renderToString } = await import('react-dom/server');
+
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+    globalThis.window = { location: { pathname: '/' }, addEventListener: () => {} };
+    const appMod = await server.ssrLoadModule('/src/App.jsx');
+    const profileMod = await server.ssrLoadModule('/src/components/ProfilePage.jsx');
+    const { getPersonaConfig } = await server.ssrLoadModule('/src/config/personaEngine.js');
+
+    for (const routePath of ['/', '/teen', '/student', '/pro', '/parent', '/business']) {
+      globalThis.window.location.pathname = routePath;
+      const html = renderToString(React.createElement(appMod.default));
+      assert.ok(html.length > 1000, `Expected non-empty SSR render for ${routePath}`);
+    }
+
+    for (const pid of ['teenager', 'student', 'professional', 'parent', 'business']) {
+      const cfg = getPersonaConfig(pid);
+      const html = renderToString(
+        React.createElement(profileMod.ProfilePage, {
+          profileId: pid === 'student' ? 'student_hostel' : pid,
+          routeSlug: pid,
+          personaConfig: cfg,
+          backendProfile: null,
+          pinnedFeatures: []
+        })
+      );
+      assert.ok(html.includes('Account Control'), `Expected ProfilePage to render for ${pid}`);
+    }
+  } finally {
+    await server.close();
+  }
+});

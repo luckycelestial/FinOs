@@ -1299,7 +1299,7 @@ export default function MockPayment() {
 
   const effectivePayerProfile = {
     ...personaConfig.profile,
-    name: backendProfile?.displayName || personaConfig.user.name,
+    name: backendProfile?.displayName || personaConfig.profile?.name || personaConfig.label,
     controlMode: backendProfile?.identity?.controlMode,
     ageGroup: backendProfile?.identity?.ageGroup,
     familyMembers: backendProfile?.familyMembers || []

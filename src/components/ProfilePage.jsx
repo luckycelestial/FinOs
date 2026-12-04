@@ -35,7 +35,9 @@ export function ProfilePage({
     backendProfile?.identity?.controlMode ||
     (personaConfig?.id === 'teenager' ? 'parental_controlled' : 'own_controlled');
 
-  const [displayName, setDisplayName] = useState(backendProfile?.displayName || personaConfig?.user?.name || '');
+  const [displayName, setDisplayName] = useState(
+    backendProfile?.displayName || personaConfig?.profile?.name || ''
+  );
   const [occupation, setOccupation] = useState(backendProfile?.identity?.occupation || personaConfig?.label || '');
   const [controlMode, setControlMode] = useState(initialControlMode);
   const [approvalThreshold, setApprovalThreshold] = useState(
@@ -59,7 +61,7 @@ export function ProfilePage({
 
   useEffect(() => {
     if (!backendProfile) return;
-    setDisplayName(backendProfile.displayName || personaConfig?.user?.name || '');
+    setDisplayName(backendProfile.displayName || personaConfig?.profile?.name || '');
     setOccupation(backendProfile.identity?.occupation || '');
     setControlMode(
       backendProfile.identity?.controlMode ||
@@ -70,7 +72,7 @@ export function ProfilePage({
     );
     setFamilyMembers(Array.isArray(backendProfile.familyMembers) ? backendProfile.familyMembers : []);
     setGoals(Array.isArray(backendProfile.intent?.goals) ? backendProfile.intent.goals : []);
-  }, [backendProfile, personaConfig?.id, personaConfig?.user?.name]);
+  }, [backendProfile, personaConfig?.id, personaConfig?.profile?.name]);
 
   const isParentalControlled = controlMode === 'parental_controlled';
   const availableFeatures = [
@@ -115,7 +117,7 @@ export function ProfilePage({
     e.preventDefault();
     persistUpdate(
       {
-        displayName: displayName.trim() || personaConfig?.user?.name,
+        displayName: displayName.trim() || personaConfig?.profile?.name,
         occupation: occupation.trim(),
         controlMode,
         approvalThreshold: Number(approvalThreshold) || 500
@@ -176,11 +178,11 @@ export function ProfilePage({
       <section className="finos-profile-card">
         <div className="finos-profile-top">
           <div className="finos-profile-avatar">
-            {(displayName || personaConfig?.user?.name || 'F').slice(0, 1).toUpperCase()}
+            {(displayName || personaConfig?.profile?.name || 'F').slice(0, 1).toUpperCase()}
           </div>
           <div className="finos-profile-meta">
             <div className="finos-profile-title-row">
-              <h2>{displayName || personaConfig?.user?.name}</h2>
+              <h2>{displayName || personaConfig?.profile?.name}</h2>
               <span className="finos-mode-tag">{personaConfig?.label}</span>
             </div>
             <p className="finos-profile-sub">
