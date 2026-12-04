@@ -10,7 +10,10 @@ import {
   Building2,
   Lock,
   Send,
-  X
+  X,
+  ExternalLink,
+  CheckCircle2,
+  XCircle
 } from 'lucide-react';
 import { DEMO_USER, formatINR } from '../utils/mockData';
 import { toPaise, fromPaise } from '../utils/money';
@@ -23,6 +26,8 @@ export default function AmountPage({
   merchant,
   onBack,
   onProceed,
+  onLaunchRealUpiIntent,
+  onResolveRealUpi,
   userBalance,
   payerProfile = DEMO_USER,
   activeProfileId = 'student_hostel',
@@ -34,6 +39,11 @@ export default function AmountPage({
   );
   const [note, setNote] = useState(merchant?.note || '');
   const [error, setError] = useState('');
+  const [paymentRail, setPaymentRail] = useState(
+    merchant?.isExternalRealUpi ? 'real_upi' : 'demo_pin'
+  );
+  const [pendingExternalTxn, setPendingExternalTxn] = useState(null);
+  const [launchingRealUpi, setLaunchingRealUpi] = useState(false);
   const [assessment, setAssessment] = useState(null);
   const [assessLoading, setAssessLoading] = useState(false);
   const [dismissedIds, setDismissedIds] = useState({});
@@ -191,19 +201,58 @@ export default function AmountPage({
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const numAmount = parseFloat(amount);
 
     if (isNaN(numAmount) || numAmount <= 0) {
-      setError('Please enter a valid demo amount greater than ₹0');
+      setError('Please enter a valid amount greater than ₹0');
       soundFx.playErrorBeep();
       return;
     }
 
     if (numAmount > 100000) {
-      setError('Maximum demo payment limit is ₹1,00,000');
+      setError('Maximum UPI limit is ₹1,00,000');
       soundFx.playErrorBeep();
+      return;
+    }
+
+    if (paymentRail === 'real_upi') {
+      if (assessment?.requiresApproval && (!matchedApproval || matchedApproval.status !== 'approved')) {
+        setError('Parental approval is required before launching UPI app.');
+        soundFx.playErrorBeep();
+        return;
+      }
+      if (!onLaunchRealUpiIntent) return;
+      setLaunchingRealUpi(true);
+      try {
+        soundFx.playKeypadClick();
+        const result = await onLaunchRealUpiIntent({
+          amount: numAmount,
+          note: note.trim() || 'UPI transfer',
+          approvalId: matchedApproval?.status === 'approved' ? matchedApproval.requestId : null,
+          paymentIntentId: intentId,
+          categorization: assessment?.categorization || null,
+          bankAccountId: selectedBank.bankAccountId,
+          bankAccountLabel: selectedBank.label
+        });
+        if (result?.txn) {
+          setPendingExternalTxn(result.txn);
+        }
+        if (result?.deepLink && typeof document !== 'undefined') {
+          const anchor = document.createElement('a');
+          anchor.href = result.deepLink;
+          anchor.style.display = 'none';
+          document.body.appendChild(anchor);
+          anchor.click();
+          document.body.removeChild(anchor);
+        }
+      } catch (err) {
+        setError(err.message || 'Could not launch installed UPI app.');
+        soundFx.playErrorBeep();
+      } finally {
+        setLaunchingRealUpi(false);
+      }
       return;
     }
 
@@ -234,7 +283,8 @@ export default function AmountPage({
 
   const visibleChecks = (assessment?.checks || []).filter((c) => !dismissedIds[c.id]);
   const isBlockedByApproval = Boolean(assessment?.requiresApproval);
-  const isBlocked = Boolean(assessment && !assessment.allowedToProceed);
+  const isBlockedDemo = Boolean(assessment && !assessment.allowedToProceed);
+  const isBlocked = paymentRail === 'real_upi' ? isBlockedByApproval : isBlockedDemo;
 
   return (
     <div className="amount-page-container oled-flow-screen">
@@ -379,35 +429,142 @@ export default function AmountPage({
           </div>
         )}
 
-        {/* Bottom Docked Debit Bank + Pay Button */}
+        {/* Bottom Docked Payment Mode + Debit Bank + Pay Button */}
+        {pendingExternalTxn ? (
+          <div className="oled-pay-dock">
+            <div style={{ textAlign: 'center', marginBottom: '0.15rem' }}>
+              <strong style={{ display: 'block', fontSize: '0.86rem', color: '#ffffff' }}>
+                Confirm UPI App Payment
+              </strong>
+              <span style={{ fontSize: '0.73rem', color: '#a1a1aa' }}>
+                Launched UPI app for ₹{formatINR(pendingExternalTxn.amount)} to {merchant.name}
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="oled-primary-cta"
+                style={{ background: '#16a34a', fontSize: '0.8rem', padding: '0.72rem 0.6rem' }}
+                onClick={async () => {
+                  const txn = pendingExternalTxn;
+                  setPendingExternalTxn(null);
+                  await onResolveRealUpi?.(txn, 'successful');
+                }}
+              >
+                <CheckCircle2 size={15} />
+                <span>Paid Successfully</span>
+              </button>
+
+              <button
+                type="button"
+                className="oled-secondary-cta"
+                style={{ fontSize: '0.8rem', padding: '0.72rem 0.6rem', color: '#fca5a5' }}
+                onClick={async () => {
+                  const txn = pendingExternalTxn;
+                  setPendingExternalTxn(null);
+                  await onResolveRealUpi?.(txn, 'cancelled');
+                }}
+              >
+                <XCircle size={15} />
+                <span>Cancelled / Failed</span>
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="oled-pay-dock">
+          {onLaunchRealUpiIntent && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '0.35rem',
+                background: '#08080a',
+                padding: '0.24rem',
+                borderRadius: '10px',
+                border: '1px solid #222227'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  soundFx.playKeypadClick();
+                  setPaymentRail('real_upi');
+                  setError('');
+                }}
+                style={{
+                  padding: '0.42rem 0.4rem',
+                  borderRadius: '8px',
+                  fontSize: '0.73rem',
+                  fontWeight: 600,
+                  background: paymentRail === 'real_upi' ? 'var(--persona-accent, #7c3aed)' : 'transparent',
+                  color: paymentRail === 'real_upi' ? '#ffffff' : '#a1a1aa'
+                }}
+              >
+                UPI App (Real)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundFx.playKeypadClick();
+                  setPaymentRail('demo_pin');
+                  setError('');
+                }}
+                style={{
+                  padding: '0.42rem 0.4rem',
+                  borderRadius: '8px',
+                  fontSize: '0.73rem',
+                  fontWeight: 600,
+                  background: paymentRail === 'demo_pin' ? '#27272d' : 'transparent',
+                  color: paymentRail === 'demo_pin' ? '#ffffff' : '#a1a1aa'
+                }}
+              >
+                Demo PIN (1234)
+              </button>
+            </div>
+          )}
+
           <div className="oled-bank-row">
             <div className="oled-bank-icon">
               <Building2 size={17} />
             </div>
             <div className="bank-info">
-              {bankAccounts.length > 1 ? (
-                <select
-                  aria-label="Select bank account"
-                  value={selectedBank.bankAccountId}
-                  onChange={(e) => setSelectedBankId(e.target.value)}
-                  className="oled-bank-select"
-                >
-                  {bankAccounts.map((b) => (
-                    <option key={b.bankAccountId} value={b.bankAccountId}>
-                      {b.label}
-                    </option>
-                  ))}
-                </select>
+              {paymentRail === 'real_upi' ? (
+                <>
+                  <div className="bank-name-row">
+                    <span className="bank-name">Installed UPI App</span>
+                    <span className="account-masked">GPay · PhonePe · Paytm</span>
+                  </div>
+                  <span className="demo-balance-text">
+                    Authorize PIN directly in your UPI app
+                  </span>
+                </>
               ) : (
-                <div className="bank-name-row">
-                  <span className="bank-name">{payerProfile.bankName}</span>
-                  <span className="account-masked">{payerProfile.accountNumberMasked}</span>
-                </div>
+                <>
+                  {bankAccounts.length > 1 ? (
+                    <select
+                      aria-label="Select bank account"
+                      value={selectedBank.bankAccountId}
+                      onChange={(e) => setSelectedBankId(e.target.value)}
+                      className="oled-bank-select"
+                    >
+                      {bankAccounts.map((b) => (
+                        <option key={b.bankAccountId} value={b.bankAccountId}>
+                          {b.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="bank-name-row">
+                      <span className="bank-name">{payerProfile.bankName}</span>
+                      <span className="account-masked">{payerProfile.accountNumberMasked}</span>
+                    </div>
+                  )}
+                  <span className="demo-balance-text">
+                    Demo Balance: <strong>₹{formatINR(userBalance)}</strong>
+                  </span>
+                </>
               )}
-              <span className="demo-balance-text">
-                Balance: <strong>₹{formatINR(userBalance)}</strong>
-              </span>
             </div>
             <Check size={16} style={{ color: '#22c55e', flexShrink: 0 }} />
           </div>
@@ -437,16 +594,22 @@ export default function AmountPage({
             <button
               type="submit"
               className="oled-primary-cta"
-              disabled={!amount || parseFloat(amount) <= 0 || isBlocked}
+              disabled={launchingRealUpi || !amount || parseFloat(amount) <= 0 || isBlocked}
             >
+              {paymentRail === 'real_upi' && <ExternalLink size={16} />}
               <span>
-                {matchedApproval?.status === 'approved'
-                  ? `Approved · Pay ₹${amount ? formatINR(amount) : '0'}`
-                  : `Pay ₹${amount ? formatINR(amount) : '0'}`}
+                {launchingRealUpi
+                  ? 'Opening UPI App...'
+                  : paymentRail === 'real_upi'
+                    ? `Open UPI App · Pay ₹${amount ? formatINR(amount) : '0'}`
+                    : matchedApproval?.status === 'approved'
+                      ? `Approved · Pay ₹${amount ? formatINR(amount) : '0'}`
+                      : `Pay ₹${amount ? formatINR(amount) : '0'}`}
               </span>
             </button>
           )}
         </div>
+        )}
       </form>
     </div>
   );

@@ -30,6 +30,7 @@ import {
   BANK_ACCOUNTS_BY_PROFILE
 } from '../utils/transactionModel';
 import { soundFx } from '../utils/audio';
+import { buildUpiDeepLink } from '../utils/upiParser';
 import { finosApi } from '../services/finosApi';
 import { useFinancialContext } from '../hooks/useFinancialContext';
 import { useApprovalsSync } from '../hooks/useApprovalsSync';
@@ -520,6 +521,154 @@ export default function MockPayment() {
       bankAccountLabel
     });
     setPaymentStep('pin');
+  };
+
+  // Launch real installed UPI app (`upi://pay?...`) while recording pending ledger entry
+  const handleLaunchRealUpiIntent = async ({
+    amount,
+    note,
+    approvalId = null,
+    paymentIntentId = null,
+    categorization = null,
+    bankAccountId = null,
+    bankAccountLabel = null
+  }) => {
+    const debitPaise = toPaise(amount);
+    if (debitPaise <= 0 || !selectedMerchant?.upiId) {
+      throw new Error('Invalid UPI recipient or amount.');
+    }
+
+    if (activeProfileId === 'teenager' && debitPaise > toPaise(500) && !approvalId) {
+      throw new Error('Parental approval is required for payments above ₹500.');
+    }
+
+    const txnId = generateDemoTxnId();
+    const utr = generateDemoUtr();
+    const attemptId = `upi_intent_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const inferredCategory = categorization?.category || selectedMerchant?.category || 'UPI Transfer';
+    const inferredEntity =
+      categorization?.entityType || (activeProfileId === 'business' ? 'business' : 'personal');
+
+    const pendingTxn = normalizeClientTransaction(
+      {
+        txnId,
+        utr,
+        amount: fromPaise(debitPaise),
+        amountPaise: debitPaise,
+        type: 'debit',
+        status: 'pending',
+        paymentSource: 'finos',
+        paymentMethod: 'UPI_INTENT',
+        bankAccountId,
+        bankAccountLabel,
+        idempotencyKey: attemptId,
+        category: inferredCategory,
+        entityId: inferredEntity,
+        entityType: inferredEntity,
+        merchant: selectedMerchant,
+        note: note || 'External UPI App payment',
+        timestamp: new Date().toISOString(),
+        balanceApplied: false,
+        ingestionSource: 'real_upi_intent'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      updatedLedger = {
+        ...curr,
+        transactions: [pendingTxn, ...curr.transactions]
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    try {
+      await finosApi.createTransaction(activeProfileId, {
+        txnId: pendingTxn.txnId,
+        type: 'debit',
+        amountPaise: pendingTxn.amountPaise,
+        paymentSource: 'finos',
+        bankAccountId: pendingTxn.bankAccountId,
+        category: pendingTxn.category,
+        entityId: pendingTxn.entityId,
+        note: pendingTxn.note,
+        status: 'pending',
+        paymentMethod: 'UPI_INTENT',
+        idempotencyKey: pendingTxn.idempotencyKey,
+        merchant: {
+          id: selectedMerchant.id,
+          name: selectedMerchant.name,
+          upiId: selectedMerchant.upiId,
+          category: selectedMerchant.category
+        }
+      });
+    } catch (_err) {
+      if (updatedLedger) {
+        pushDemoSnapshot(activeProfileId, updatedLedger);
+      }
+    }
+
+    const deepLink = buildUpiDeepLink({
+      upiId: selectedMerchant.upiId,
+      name: selectedMerchant.name,
+      amount: fromPaise(debitPaise),
+      note: note || 'FinOS UPI',
+      txnRef: utr
+    });
+
+    trackEvent('feature_opened', 'scan_pay', {
+      source: 'real_upi_intent',
+      amount,
+      paymentIntentId
+    });
+
+    return { txn: pendingTxn, deepLink };
+  };
+
+  const handleResolveRealUpi = async (txn, nextStatus) => {
+    if (!txn) return;
+    const amountPaise = typeof txn.amountPaise === 'number' ? txn.amountPaise : toPaise(txn.amount);
+    const canDeductFromDemo = amountPaise <= activeLedger.balancePaise;
+
+    if (nextStatus === 'successful' && canDeductFromDemo) {
+      await handleTransitionStatus(txn, 'successful');
+      setLastTransaction({ ...txn, status: 'successful' });
+      setPaymentStep('success');
+      return;
+    }
+
+    if (nextStatus === 'successful') {
+      // Paid externally via real bank app with amount > local demo funds: mark receipt locally without clamping
+      const ts = new Date().toISOString();
+      setLedgers((prev) => {
+        const curr = prev[activeProfileId];
+        if (!curr) return prev;
+        const nextTxns = curr.transactions.map((t) =>
+          t.txnId === txn.txnId
+            ? {
+                ...t,
+                status: 'successful',
+                balanceApplied: false,
+                statusHistory: [
+                  ...(t.statusHistory || []),
+                  { status: 'successful', timestamp: ts, reason: 'Settled via external UPI app' }
+                ]
+              }
+            : t
+        );
+        return { ...prev, [activeProfileId]: { ...curr, transactions: nextTxns } };
+      });
+      soundFx.playSuccessChime();
+      setLastTransaction({ ...txn, status: 'successful' });
+      setPaymentStep('success');
+      return;
+    }
+
+    await handleTransitionStatus(txn, 'cancelled');
+    showToast('External UPI payment cancelled');
   };
 
   // Step 3 -> Step 4
@@ -1509,6 +1658,8 @@ export default function MockPayment() {
                     activeProfileId={activeProfileId}
                     approvals={approvals}
                     onRequestPaymentApproval={handleRequestPaymentApproval}
+                    onLaunchRealUpiIntent={handleLaunchRealUpiIntent}
+                    onResolveRealUpi={handleResolveRealUpi}
                     onBack={() => setPaymentStep('scan')}
                     onProceed={handleAmountProceed}
                   />

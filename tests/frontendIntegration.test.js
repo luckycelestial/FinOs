@@ -13,6 +13,10 @@ import {
   exportClientCsv,
   generateSimulatedReceiptText
 } from '../src/utils/transactionModel.js';
+import {
+  parseUpiQrPayload,
+  buildUpiDeepLink
+} from '../src/utils/upiParser.js';
 
 test('Frontend transaction model normalizes legacy items, summarizes accurately, and neutralizes CSV formulas', () => {
   const txns = [
@@ -143,4 +147,39 @@ test('App and ProfilePage render non-empty markup across all standalone PWA rout
   } finally {
     await server.close();
   }
+});
+
+test('UPI QR parser and deep-link builder handle real & mock VPAs safely', () => {
+  const realMerchant = parseUpiQrPayload(
+    'upi://pay?pa=cafe.roast@okicici&pn=Roast%20Cafe&am=180.50&cu=INR&tn=Coffee&mc=5812'
+  );
+  assert.equal(realMerchant.ok, true);
+  assert.equal(realMerchant.merchant.upiId, 'cafe.roast@okicici');
+  assert.equal(realMerchant.merchant.name, 'Roast Cafe');
+  assert.equal(realMerchant.merchant.defaultAmount, 180.5);
+  assert.equal(realMerchant.merchant.category, 'Food');
+  assert.equal(realMerchant.merchant.isExternalRealUpi, true);
+
+  const plainVpa = parseUpiQrPayload('friend@okaxis');
+  assert.equal(plainVpa.ok, true);
+  assert.equal(plainVpa.merchant.isExternalRealUpi, true);
+
+  const mockVpa = parseUpiQrPayload('upi://pay?pa=canteen@mock&pn=Campus%20Canteen&cu=INR');
+  assert.equal(mockVpa.ok, true);
+  assert.equal(mockVpa.merchant.isExternalRealUpi, false);
+
+  const badUrl = parseUpiQrPayload('https://example.com/phishing');
+  assert.equal(badUrl.ok, false);
+
+  const deepLink = buildUpiDeepLink({
+    upiId: 'cafe.roast@okicici',
+    name: 'Roast Cafe',
+    amount: 180.5,
+    note: 'Coffee',
+    txnRef: 'UTR12345'
+  });
+  assert.ok(deepLink.startsWith('upi://pay?'));
+  assert.ok(deepLink.includes('pa=cafe.roast%40okicici'));
+  assert.ok(deepLink.includes('am=180.50'));
+  assert.ok(deepLink.includes('cu=INR'));
 });
