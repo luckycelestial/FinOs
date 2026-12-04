@@ -125,11 +125,18 @@ export default function PersonaDashboard({
   };
 
   if (activeTab === 'insights') {
+    const completedDebits = (transactions || [])
+      .filter((t) => t.type === 'debit' && (t.status === 'successful' || t.status === 'completed'))
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+    const completedCredits = (transactions || [])
+      .filter((t) => t.type === 'credit' && (t.status === 'successful' || t.status === 'completed'))
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+
     return (
       <div
         key={`${activeProfileId}-insights`}
         className="finos-dashboard-scroll finos-home-pad"
-        style={{ paddingTop: '0.85rem' }}
+        style={{ paddingTop: '0.85rem', paddingBottom: '2rem' }}
       >
         <div className="finos-section-title-row">
           <h2 className="finos-section-title">
@@ -154,6 +161,36 @@ export default function PersonaDashboard({
           </div>
         </div>
 
+        {/* Cross-Space Total Summary */}
+        <div
+          className="finos-module-card"
+          style={{
+            padding: '0.85rem 0.95rem',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '0.5rem'
+          }}
+        >
+          <div>
+            <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Balance</div>
+            <div className="finos-item-amount" style={{ fontSize: '0.88rem', color: '#00b9f1' }}>
+              ₹{formatINR(balance)}
+            </div>
+          </div>
+          <div>
+            <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Total Spent</div>
+            <div className="finos-item-amount" style={{ fontSize: '0.88rem' }}>
+              ₹{formatINR(completedDebits)}
+            </div>
+          </div>
+          <div>
+            <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Total Inflow</div>
+            <div className="finos-item-amount" style={{ fontSize: '0.88rem', color: 'var(--surface-success-text)' }}>
+              ₹{formatINR(completedCredits)}
+            </div>
+          </div>
+        </div>
+
         {contextLoading && (
           <div className="finos-item-meta">Evaluating financial context...</div>
         )}
@@ -174,13 +211,13 @@ export default function PersonaDashboard({
         <div className="finos-sub-list">
           {liveInsights.map((ins) => (
             <div key={ins.id} className="finos-module-card" style={{ padding: '0.9rem 1rem' }}>
-              <div className="finos-row-between" style={{ marginBottom: '0.3rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <Sparkles size={15} style={{ color: '#00b9f1' }} />
+              <div className="finos-row-between" style={{ marginBottom: '0.3rem', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                  <Sparkles size={15} style={{ color: '#00b9f1', flexShrink: 0 }} />
                   <span className="finos-item-title">{ins.title}</span>
                 </div>
                 {ins.metric && (
-                  <span className="finos-item-amount" style={{ color: '#00b9f1', fontSize: '0.82rem' }}>
+                  <span className="finos-item-amount" style={{ color: '#00b9f1', fontSize: '0.82rem', flexShrink: 0 }}>
                     {ins.metric}
                   </span>
                 )}

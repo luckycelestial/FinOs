@@ -161,8 +161,8 @@ export default function ForecastTimelineCard({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: '0.4rem'
+              gridTemplateColumns: 'repeat(2, 1fr)',
+              gap: '0.45rem'
             }}
           >
             <div className="finos-sub-item" style={{ padding: '0.5rem' }}>

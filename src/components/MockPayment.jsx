@@ -17,7 +17,9 @@ import {
   Sun,
   Moon,
   Copy,
-  Check
+  Check,
+  ArrowLeft,
+  Sparkles
 } from 'lucide-react';
 import {
   PERSONA_CONFIGS,
@@ -1744,22 +1746,38 @@ export default function MockPayment() {
 
                 {paymentStep === 'idle' && !workspaceScreen && (
                   <>
-                    <div className={`finos-app-header ${navTab === 'profile' ? 'subpage-header' : ''}`}>
+                    <div className={`finos-app-header ${navTab !== 'home' ? 'subpage-header' : ''}`}>
                       <div className="finos-mode-title-group">
-                        <button
-                          type="button"
-                          className="finos-header-avatar-btn"
-                          onClick={() => setIsReceiveOpen(true)}
-                          title="Your Receive QR"
-                        >
-                          {(effectivePayerProfile.name || 'F').slice(0, 1).toUpperCase()}
-                          <span className="finos-header-qr-mini">
-                            <QrCode size={9} />
-                          </span>
-                        </button>
+                        {navTab === 'insights' ? (
+                          <button
+                            type="button"
+                            className="finos-icon-circle-btn"
+                            onClick={() => setNavTab('home')}
+                            title="Back to Home"
+                            aria-label="Back to Home"
+                          >
+                            <ArrowLeft size={15} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="finos-header-avatar-btn"
+                            onClick={() => setIsReceiveOpen(true)}
+                            title="Your Receive QR"
+                          >
+                            {(effectivePayerProfile.name || 'F').slice(0, 1).toUpperCase()}
+                            <span className="finos-header-qr-mini">
+                              <QrCode size={9} />
+                            </span>
+                          </button>
+                        )}
                         <div style={{ minWidth: 0 }}>
                           <h1 className="finos-mode-title">
-                            {navTab === 'profile' ? 'Profile & Controls' : 'FinOS'}
+                            {navTab === 'profile'
+                              ? 'Profile & Controls'
+                              : navTab === 'insights'
+                                ? 'Total Insights'
+                                : 'FinOS'}
                           </h1>
                           <button
                             type="button"
@@ -2012,6 +2030,20 @@ export default function MockPayment() {
                   <span>Invest</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                className={`finos-nav-tab ${!workspaceScreen && navTab === 'insights' ? 'active' : ''}`}
+                onClick={() => {
+                  setWorkspaceScreen(null);
+                  setNavTab('insights');
+                }}
+              >
+                <span className="finos-nav-icon-pill">
+                  <Sparkles size={18} />
+                </span>
+                <span>Insights</span>
+              </button>
 
               <button
                 type="button"
