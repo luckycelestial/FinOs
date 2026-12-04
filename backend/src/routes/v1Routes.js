@@ -23,6 +23,10 @@ import {
   exportTransactionsCsv,
   BANK_ACCOUNTS_BY_PROFILE
 } from '../domain/transactionService.js';
+import { ContextCacheManager } from '../domain/contextCache.js';
+import { processOutboxBatch, getOutboxStats } from '../domain/outboxWorker.js';
+import { runDataMinimization } from '../domain/dataMinimization.js';
+import { archiveColdTransactions } from '../domain/archivalExporter.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import {
@@ -58,6 +62,7 @@ function asyncHandler(fn) {
 export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, configVersion }) {
   const router = express.Router();
   const approvalSubscribers = new Set();
+  const contextCache = new ContextCacheManager({ maxEntries: 200, ttlMs: 60_000 });
 
   function broadcastApprovalEvent(type, approval) {
     const payload = JSON.stringify({ type, approval, timestamp: new Date().toISOString() });
@@ -224,6 +229,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       }
 
       const stored = await eventRepo.appendEvent(evaluation.event);
+      await contextCache.invalidate(profile.profileId, profileRepo);
       return res.status(201).json({
         demoOnly: true,
         accepted: true,
@@ -254,11 +260,21 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
     })
   );
 
-  // 8. Get ranked adaptive dashboard configuration (response-schema validated)
+  // 8. Get ranked adaptive dashboard configuration (response-schema validated + P1 Cached Context)
   router.get(
     '/context/:profileId/dashboard',
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
+      const resolvedId =
+        typeof profileRepo.resolveProfileId === 'function'
+          ? profileRepo.resolveProfileId(req.params.profileId)
+          : req.params.profileId;
+
+      const cached = await contextCache.get(resolvedId, configVersion, profileRepo);
+      if (cached) {
+        return res.json(cached.payload);
+      }
+
       const bundle = await financialProvider.getProfileAndData(req.params.profileId);
       if (!bundle) {
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
@@ -288,6 +304,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         bundle.profile.profileId,
         evaluation.rankedFeatures.map((f) => f.featureId)
       );
+      await contextCache.set(bundle.profile.profileId, configVersion, validated, profileRepo);
 
       res.json(validated);
     })
@@ -660,11 +677,35 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // IF-01: Unified Transaction History & Payment Status Endpoints
   // =========================================================================
 
-  // 25. List & filter profile transactions with summary and facets
+  // 25. List & filter profile transactions with summary and facets (P0: DB-level pagination when supported)
   router.get(
     '/transactions/:profileId',
     validate({ params: profileParamsSchema, query: transactionFilterQuerySchema }),
     asyncHandler(async (req, res) => {
+      if (
+        typeof profileRepo.getProfileHeader === 'function' &&
+        typeof profileRepo.queryTransactionsPaginated === 'function'
+      ) {
+        const header = await profileRepo.getProfileHeader(req.params.profileId);
+        if (!header) {
+          throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+        }
+        const result = await profileRepo.queryTransactionsPaginated(header.profileId, req.query);
+        return res.json({
+          demoOnly: true,
+          profileId: header.profileId,
+          balancePaise: header.balancePaise,
+          bankAccounts: BANK_ACCOUNTS_BY_PROFILE[header.profileId] || [],
+          transactions: result.items,
+          totalCount: result.totalCount,
+          page: result.page,
+          limit: result.limit,
+          hasMore: result.hasMore,
+          summary: result.summary,
+          facets: result.facets
+        });
+      }
+
       const profile = await profileRepo.getProfileById(req.params.profileId);
       if (!profile) {
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
@@ -762,11 +803,20 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       }
 
       if (!rec.duplicate) {
-        await profileRepo.saveTransactionsAndBalance(
-          profile.profileId,
-          [rec.transaction, ...existing],
-          rec.nextBalancePaise
-        );
+        if (typeof profileRepo.appendTransactionIncremental === 'function') {
+          await profileRepo.appendTransactionIncremental(
+            profile.profileId,
+            rec.transaction,
+            rec.nextBalancePaise
+          );
+        } else {
+          await profileRepo.saveTransactionsAndBalance(
+            profile.profileId,
+            [rec.transaction, ...existing],
+            rec.nextBalancePaise
+          );
+        }
+        await contextCache.invalidate(profile.profileId, profileRepo);
 
         if (rec.transaction.status === 'successful') {
           const evEval = evaluateEventForIngestion(
@@ -1020,6 +1070,54 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       const pid = profile?.profileId || req.params.profileId;
       const graph = await graphRepo.settleBusinessParty(pid, req.params.partyId);
       res.json({ demoOnly: true, ...graph });
+    })
+  );
+
+  // =========================================================================
+  // P0/P1/P2 Scalability & Operational Endpoints
+  // =========================================================================
+
+  router.get(
+    '/aggregates/:profileId',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      if (typeof profileRepo.getAggregates !== 'function') {
+        return res.json({ demoOnly: true, daily: [], monthly: [] });
+      }
+      const aggs = await profileRepo.getAggregates(req.params.profileId);
+      res.json({ demoOnly: true, ...aggs });
+    })
+  );
+
+  router.get(
+    '/system/outbox/stats',
+    asyncHandler(async (_req, res) => {
+      const stats = await getOutboxStats(profileRepo.pool || null);
+      res.json({ demoOnly: true, outbox: stats, contextCache: contextCache.stats() });
+    })
+  );
+
+  router.post(
+    '/system/outbox/process',
+    asyncHandler(async (_req, res) => {
+      const result = await processOutboxBatch(profileRepo.pool || null, { batchSize: 100 });
+      res.json({ demoOnly: true, ...result });
+    })
+  );
+
+  router.post(
+    '/system/minimize',
+    asyncHandler(async (_req, res) => {
+      const result = await runDataMinimization(profileRepo.pool || null);
+      res.json({ demoOnly: true, ...result });
+    })
+  );
+
+  router.post(
+    '/system/archive',
+    asyncHandler(async (_req, res) => {
+      const result = await archiveColdTransactions(profileRepo.pool || null);
+      res.json({ demoOnly: true, ...result });
     })
   );
 

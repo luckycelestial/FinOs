@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createApp } from '../src/app.js';
+import { ContextCacheManager } from '../src/domain/contextCache.js';
+import { CLICKHOUSE_ANALYTICS_DDL } from '../src/domain/archivalExporter.js';
+
+function requestJson(baseUrl, path, { method = 'GET', body = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(path, baseUrl);
+    const payload = body ? JSON.stringify(body) : null;
+    const req = http.request(
+      url,
+      {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}),
+        },
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          try {
+            resolve({ status: res.statusCode, body: JSON.parse(data) });
+          } catch {
+            resolve({ status: res.statusCode, body: data });
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+test('ContextCacheManager handles hit/miss, TTL, and invalidation', async () => {
+  const cache = new ContextCacheManager({ ttlMs: 5000, maxEntries: 10 });
+  assert.equal(await cache.get('p1', 'v1'), null);
+
+  await cache.set('p1', 'v1', { balance: 12000 });
+  const hit = await cache.get('p1', 'v1');
+  assert.equal(hit.cacheTier, 'memory');
+  assert.equal(hit.payload.balance, 12000);
+
+  await cache.invalidate('p1');
+  assert.equal(await cache.get('p1', 'v1'), null);
+
+  const stats = cache.stats();
+  assert.ok(stats.hits >= 1);
+  assert.ok(stats.misses >= 2);
+});
+
+test('ClickHouse archival DDL defines MergeTree ledger table', () => {
+  assert.match(CLICKHOUSE_ANALYTICS_DDL, /finos_analytics\.transactions/);
+  assert.match(CLICKHOUSE_ANALYTICS_DDL, /MergeTree/);
+});
+
+test('Scalability P0/P1/P2 endpoints respond and dashboard cache invalidates on events', async () => {
+  const { app } = createApp();
+  const server = app.listen(0);
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const aggRes = await requestJson(baseUrl, '/api/v1/aggregates/professional');
+    assert.equal(aggRes.status, 200);
+    assert.ok(Array.isArray(aggRes.body.daily));
+    assert.ok(Array.isArray(aggRes.body.monthly));
+
+    const outboxStatsRes = await requestJson(baseUrl, '/api/v1/system/outbox/stats');
+    assert.equal(outboxStatsRes.status, 200);
+    assert.ok('pending' in outboxStatsRes.body.outbox);
+    assert.ok('hits' in outboxStatsRes.body.contextCache);
+
+    const outboxProcRes = await requestJson(baseUrl, '/api/v1/system/outbox/process', {
+      method: 'POST',
+      body: { batchSize: 10 },
+    });
+    assert.equal(outboxProcRes.status, 200);
+    assert.ok('processed' in outboxProcRes.body);
+
+    const minRes = await requestJson(baseUrl, '/api/v1/system/minimize', {
+      method: 'POST',
+      body: { eventRetentionDays: 30, outboxRetentionDays: 7 },
+    });
+    assert.equal(minRes.status, 200);
+    assert.ok('prunedEvents' in minRes.body);
+
+    const dash1 = await requestJson(baseUrl, '/api/v1/context/professional/dashboard');
+    assert.equal(dash1.status, 200);
+
+    const dash2 = await requestJson(baseUrl, '/api/v1/context/professional/dashboard');
+    assert.equal(dash2.status, 200);
+
+    const statsAfterHit = await requestJson(baseUrl, '/api/v1/system/outbox/stats');
+    assert.equal(statsAfterHit.body.contextCache.hits, 1);
+
+    const evtRes = await requestJson(baseUrl, '/api/v1/events', {
+      method: 'POST',
+      body: {
+        eventId: 'evt_scale_1',
+        profileId: 'professional',
+        eventType: 'quick_action_selected',
+        featureId: 'scan_qr',
+        metadata: { source: 'scalability_test' },
+      },
+    });
+    assert.equal(evtRes.status, 201);
+
+    const dash3 = await requestJson(baseUrl, '/api/v1/context/professional/dashboard');
+    assert.equal(dash3.status, 200);
+
+    const statsAfterInvalidation = await requestJson(baseUrl, '/api/v1/system/outbox/stats');
+    assert.equal(statsAfterInvalidation.body.contextCache.misses, 2);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

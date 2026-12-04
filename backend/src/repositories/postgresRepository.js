@@ -623,6 +623,310 @@ export class PostgresFinosRepository extends ProfileRepository {
     }
     return this.getLearnedRules(resolved);
   }
+
+  // O(1) Profile header lookup without loading transaction history
+  async getProfileHeader(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const res = await this.pool.query('SELECT * FROM finos_profiles WHERE profile_id = $1', [resolved]);
+    if (res.rowCount === 0) return null;
+    const row = res.rows[0];
+    return {
+      profileId: row.profile_id,
+      displayName: row.display_name,
+      subtitle: row.subtitle,
+      identity: row.identity,
+      permissions: row.permissions,
+      intent: row.intent,
+      familyMembers: row.family_members || [],
+      balancePaise: Number(row.balance_paise),
+      modules: row.modules || {},
+      updatedAt: new Date(row.updated_at).toISOString()
+    };
+  }
+
+  // P0: Database-level pagination, filtering & sorting (never loads full history into Node memory)
+  async queryTransactionsPaginated(profileId, query = {}) {
+    const resolved = this.resolveProfileId(profileId);
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(200, Math.max(1, Number(query.limit) || 25));
+    const offset = (page - 1) * limit;
+
+    const where = ['profile_id = $1'];
+    const params = [resolved];
+    let pIdx = 2;
+
+    if (query.status) {
+      where.push(`status = $${pIdx++}`);
+      params.push(String(query.status));
+    }
+    if (query.type) {
+      where.push(`type = $${pIdx++}`);
+      params.push(String(query.type));
+    }
+    if (query.category) {
+      where.push(`LOWER(category) = LOWER($${pIdx++})`);
+      params.push(String(query.category));
+    }
+    if (query.bankAccountId) {
+      where.push(`bank_account_id = $${pIdx++}`);
+      params.push(String(query.bankAccountId));
+    }
+    if (query.paymentSource) {
+      where.push(`payment_source = $${pIdx++}`);
+      params.push(String(query.paymentSource));
+    }
+    if (query.dateFrom) {
+      where.push(`timestamp >= $${pIdx++}::timestamptz`);
+      params.push(String(query.dateFrom));
+    }
+    if (query.dateTo) {
+      where.push(`timestamp <= $${pIdx++}::timestamptz`);
+      params.push(`${String(query.dateTo)}T23:59:59.999Z`);
+    }
+    if (query.minAmount) {
+      where.push(`amount_paise >= $${pIdx++}`);
+      params.push(Math.round(Number(query.minAmount) * 100));
+    }
+    if (query.maxAmount) {
+      where.push(`amount_paise <= $${pIdx++}`);
+      params.push(Math.round(Number(query.maxAmount) * 100));
+    }
+    if (query.q) {
+      const pattern = `%${String(query.q).trim()}%`;
+      where.push(
+        `(txn_id ILIKE $${pIdx} OR utr ILIKE $${pIdx} OR note ILIKE $${pIdx} OR category ILIKE $${pIdx} OR merchant->>'name' ILIKE $${pIdx})`
+      );
+      params.push(pattern);
+      pIdx += 1;
+    }
+
+    const whereSql = where.join(' AND ');
+    const sortMap = {
+      newest: 'timestamp DESC',
+      oldest: 'timestamp ASC',
+      amount_desc: 'amount_paise DESC, timestamp DESC',
+      amount_asc: 'amount_paise ASC, timestamp DESC'
+    };
+    const orderBy = sortMap[query.sortBy] || sortMap.newest;
+
+    const rowsRes = await this.pool.query(
+      `SELECT *, COUNT(*) OVER() AS full_count
+       FROM finos_transactions
+       WHERE ${whereSql}
+       ORDER BY ${orderBy}
+       LIMIT $${pIdx} OFFSET $${pIdx + 1}`,
+      [...params, limit, offset]
+    );
+
+    const totalCount = rowsRes.rowCount > 0 ? Number(rowsRes.rows[0].full_count) : 0;
+    const items = rowsRes.rows.map(mapTxnRow);
+
+    // Summary from SQL aggregation (or monthly aggregate cache when unfiltered)
+    const sumRes = await this.pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'successful')::int AS successful_count,
+         COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count,
+         COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
+         COALESCE(SUM(amount_paise) FILTER (WHERE status = 'successful' AND type = 'debit'), 0)::bigint AS total_expenses_paise,
+         COALESCE(SUM(amount_paise) FILTER (WHERE status = 'successful' AND type = 'credit'), 0)::bigint AS total_income_paise
+       FROM finos_transactions
+       WHERE ${whereSql}`,
+      params
+    );
+
+    const s = sumRes.rows[0] || {};
+    const totalExpensesPaise = Number(s.total_expenses_paise || 0);
+    const totalIncomePaise = Number(s.total_income_paise || 0);
+
+    return {
+      items,
+      totalCount,
+      page,
+      limit,
+      hasMore: offset + items.length < totalCount,
+      summary: {
+        successfulCount: Number(s.successful_count || 0),
+        pendingCount: Number(s.pending_count || 0),
+        failedCount: Number(s.failed_count || 0),
+        totalExpensesPaise,
+        totalIncomePaise,
+        netFlowPaise: totalIncomePaise - totalExpensesPaise
+      },
+      facets: {
+        categories: [...new Set(items.map((i) => i.category).filter(Boolean))],
+        paymentSources: [...new Set(items.map((i) => i.paymentSource).filter(Boolean))]
+      }
+    };
+  }
+
+  // P0: Incremental Daily & Monthly Aggregate update + P1 Outbox insert
+  async applyIncrementalAggregate(client, profileId, txn) {
+    if (txn.status !== 'successful') return;
+    const ts = new Date(txn.timestamp || Date.now());
+    const dayDate = ts.toISOString().slice(0, 10);
+    const monthKey = ts.toISOString().slice(0, 7);
+    const debitAdd = txn.type === 'debit' ? Number(txn.amountPaise || 0) : 0;
+    const creditAdd = txn.type === 'credit' ? Number(txn.amountPaise || 0) : 0;
+    const cat = String(txn.category || 'General');
+
+    await client.query(
+      `INSERT INTO finos_daily_aggregates (profile_id, day_date, txn_count, total_debit_paise, total_credit_paise, categories, updated_at)
+       VALUES ($1, $2::date, 1, $3, $4, jsonb_build_object($5::text, $3::bigint), NOW())
+       ON CONFLICT (profile_id, day_date) DO UPDATE SET
+         txn_count = finos_daily_aggregates.txn_count + 1,
+         total_debit_paise = finos_daily_aggregates.total_debit_paise + $3,
+         total_credit_paise = finos_daily_aggregates.total_credit_paise + $4,
+         categories = jsonb_set(
+           finos_daily_aggregates.categories,
+           ARRAY[$5::text],
+           to_jsonb(COALESCE((finos_daily_aggregates.categories->>$5::text)::bigint, 0) + $3),
+           true
+         ),
+         updated_at = NOW()`,
+      [profileId, dayDate, debitAdd, creditAdd, cat]
+    );
+
+    await client.query(
+      `INSERT INTO finos_monthly_aggregates (profile_id, month_key, txn_count, total_debit_paise, total_credit_paise, categories, updated_at)
+       VALUES ($1, $2, 1, $3, $4, jsonb_build_object($5::text, $3::bigint), NOW())
+       ON CONFLICT (profile_id, month_key) DO UPDATE SET
+         txn_count = finos_monthly_aggregates.txn_count + 1,
+         total_debit_paise = finos_monthly_aggregates.total_debit_paise + $3,
+         total_credit_paise = finos_monthly_aggregates.total_credit_paise + $4,
+         categories = jsonb_set(
+           finos_monthly_aggregates.categories,
+           ARRAY[$5::text],
+           to_jsonb(COALESCE((finos_monthly_aggregates.categories->>$5::text)::bigint, 0) + $3),
+           true
+         ),
+         updated_at = NOW()`,
+      [profileId, monthKey, debitAdd, creditAdd, cat]
+    );
+  }
+
+  async enqueueOutbox(client, { aggregateType, aggregateId, eventType, payload }) {
+    await client.query(
+      `INSERT INTO finos_outbox (aggregate_type, aggregate_id, event_type, payload)
+       VALUES ($1, $2, $3, $4)`,
+      [aggregateType, aggregateId, eventType, JSON.stringify(payload || {})]
+    );
+  }
+
+  // O(1) incremental transaction write: inserts single txn + partitioned copy + aggregates + outbox atomically
+  async appendTransactionIncremental(profileId, t, nextBalancePaise) {
+    const resolved = this.resolveProfileId(profileId);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO finos_transactions
+          (txn_id, profile_id, entity_id, bank_account_id, bank_account_label, payment_source, type, amount_paise, currency, merchant, category, subcategory, note, timestamp, status, status_history, utr, payment_method, idempotency_key, original_txn_id, refunded_by_txn_id, ingestion_source, balance_applied, ambiguous, simulated)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
+        [
+          t.txnId, resolved, t.entityId, t.bankAccountId, t.bankAccountLabel || '',
+          t.paymentSource, t.type, t.amountPaise, t.currency || 'INR',
+          JSON.stringify(t.merchant || {}), t.category, t.subcategory || null,
+          t.note || '', t.timestamp, t.status, JSON.stringify(t.statusHistory || []),
+          t.utr, t.paymentMethod || 'UPI', t.idempotencyKey || null,
+          t.originalTxnId || null, t.refundedByTxnId || null,
+          t.ingestionSource || 'finos_demo_checkout', Boolean(t.balanceApplied),
+          Boolean(t.ambiguous), true
+        ]
+      );
+
+      // P2: Mirror into time-partitioned table
+      await client.query(
+        `INSERT INTO finos_transactions_partitioned
+          (txn_id, profile_id, entity_id, payment_source, type, amount_paise, category, status, timestamp)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT DO NOTHING`,
+        [t.txnId, resolved, t.entityId || 'personal', t.paymentSource || 'finos', t.type, t.amountPaise, t.category || 'General', t.status, t.timestamp]
+      );
+
+      if (typeof nextBalancePaise === 'number') {
+        await client.query(
+          'UPDATE finos_profiles SET balance_paise = $1, updated_at = NOW() WHERE profile_id = $2',
+          [nextBalancePaise, resolved]
+        );
+      }
+
+      await this.applyIncrementalAggregate(client, resolved, t);
+      await this.enqueueOutbox(client, {
+        aggregateType: 'transaction',
+        aggregateId: t.txnId,
+        eventType: 'transaction_recorded',
+        payload: { profileId: resolved, amountPaise: t.amountPaise, status: t.status, category: t.category }
+      });
+
+      await client.query('COMMIT');
+      await this.invalidateContextCache(resolved);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    return t;
+  }
+
+  async getAggregates(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const [daily, monthly] = await Promise.all([
+      this.pool.query(
+        'SELECT day_date, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_daily_aggregates WHERE profile_id = $1 ORDER BY day_date DESC LIMIT 31',
+        [resolved]
+      ),
+      this.pool.query(
+        'SELECT month_key, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_monthly_aggregates WHERE profile_id = $1 ORDER BY month_key DESC LIMIT 12',
+        [resolved]
+      )
+    ]);
+    return {
+      daily: daily.rows.map((r) => ({
+        dayDate: r.day_date,
+        txnCount: Number(r.txn_count),
+        totalDebitPaise: Number(r.total_debit_paise),
+        totalCreditPaise: Number(r.total_credit_paise),
+        categories: r.categories || {}
+      })),
+      monthly: monthly.rows.map((r) => ({
+        monthKey: r.month_key,
+        txnCount: Number(r.txn_count),
+        totalDebitPaise: Number(r.total_debit_paise),
+        totalCreditPaise: Number(r.total_credit_paise),
+        categories: r.categories || {}
+      }))
+    };
+  }
+
+  async getContextCache(profileId, configVersion) {
+    const resolved = this.resolveProfileId(profileId);
+    const res = await this.pool.query(
+      `SELECT payload, computed_at FROM finos_context_cache
+       WHERE profile_id = $1 AND config_version = $2 AND expires_at > NOW()`,
+      [resolved, configVersion]
+    );
+    return res.rowCount > 0 ? res.rows[0].payload : null;
+  }
+
+  async setContextCache(profileId, configVersion, payload, ttlSeconds = 60) {
+    const resolved = this.resolveProfileId(profileId);
+    await this.pool.query(
+      `INSERT INTO finos_context_cache (profile_id, config_version, payload, computed_at, expires_at)
+       VALUES ($1, $2, $3, NOW(), NOW() + ($4 || ' seconds')::interval)
+       ON CONFLICT (profile_id) DO UPDATE SET
+         config_version = EXCLUDED.config_version,
+         payload = EXCLUDED.payload,
+         computed_at = NOW(),
+         expires_at = EXCLUDED.expires_at`,
+      [resolved, configVersion, JSON.stringify(payload), String(ttlSeconds)]
+    );
+  }
+
+  async invalidateContextCache(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    await this.pool.query('DELETE FROM finos_context_cache WHERE profile_id = $1', [resolved]);
+  }
 }
 
 export class PostgresEventRepository extends EventRepository {

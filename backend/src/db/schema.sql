@@ -1,4 +1,4 @@
--- FinOS Persistent Schema for Supabase PostgreSQL (Demo Database)
+-- FinOS Persistent Schema for Supabase PostgreSQL
 
 CREATE TABLE IF NOT EXISTS finos_profiles (
   profile_id TEXT PRIMARY KEY,
@@ -42,8 +42,70 @@ CREATE TABLE IF NOT EXISTS finos_transactions (
   simulated BOOLEAN NOT NULL DEFAULT TRUE
 );
 
+-- P0: Composite indexes for database-level filtering, sorting & keyset/offset pagination
 CREATE INDEX IF NOT EXISTS idx_finos_txns_profile_ts
   ON finos_transactions (profile_id, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_finos_txns_profile_status_ts
+  ON finos_transactions (profile_id, status, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_finos_txns_profile_cat_ts
+  ON finos_transactions (profile_id, category, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_finos_txns_profile_source_ts
+  ON finos_transactions (profile_id, payment_source, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_finos_txns_profile_amount
+  ON finos_transactions (profile_id, amount_paise);
+
+-- P0: Daily & Monthly Aggregation Tables (updated incrementally)
+CREATE TABLE IF NOT EXISTS finos_daily_aggregates (
+  profile_id TEXT NOT NULL REFERENCES finos_profiles(profile_id) ON DELETE CASCADE,
+  day_date DATE NOT NULL,
+  txn_count INTEGER NOT NULL DEFAULT 0,
+  total_debit_paise BIGINT NOT NULL DEFAULT 0,
+  total_credit_paise BIGINT NOT NULL DEFAULT 0,
+  categories JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (profile_id, day_date)
+);
+
+CREATE TABLE IF NOT EXISTS finos_monthly_aggregates (
+  profile_id TEXT NOT NULL REFERENCES finos_profiles(profile_id) ON DELETE CASCADE,
+  month_key TEXT NOT NULL,
+  txn_count INTEGER NOT NULL DEFAULT 0,
+  total_debit_paise BIGINT NOT NULL DEFAULT 0,
+  total_credit_paise BIGINT NOT NULL DEFAULT 0,
+  categories JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (profile_id, month_key)
+);
+
+-- P1: Transactional Outbox for reliable background processing
+CREATE TABLE IF NOT EXISTS finos_outbox (
+  outbox_id BIGSERIAL PRIMARY KEY,
+  aggregate_type TEXT NOT NULL,
+  aggregate_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_finos_outbox_pending
+  ON finos_outbox (status, created_at ASC)
+  WHERE status = 'pending';
+
+-- P1: Cached Financial Context (avoids recalculating dashboard on every hit)
+CREATE TABLE IF NOT EXISTS finos_context_cache (
+  profile_id TEXT PRIMARY KEY REFERENCES finos_profiles(profile_id) ON DELETE CASCADE,
+  config_version TEXT NOT NULL,
+  payload JSONB NOT NULL,
+  computed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS finos_events (
   event_id TEXT PRIMARY KEY,
@@ -82,3 +144,32 @@ CREATE TABLE IF NOT EXISTS finos_learned_rules (
   entity_type TEXT NOT NULL,
   PRIMARY KEY (profile_id, merchant_key)
 );
+
+-- P2: Time-Based Partitioned Ledger Table (Monthly Range Partitions)
+CREATE TABLE IF NOT EXISTS finos_transactions_partitioned (
+  txn_id TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  entity_id TEXT NOT NULL DEFAULT 'personal',
+  payment_source TEXT NOT NULL DEFAULT 'finos',
+  type TEXT NOT NULL,
+  amount_paise BIGINT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'General',
+  status TEXT NOT NULL,
+  timestamp TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (profile_id, timestamp, txn_id)
+) PARTITION BY RANGE (timestamp);
+
+CREATE TABLE IF NOT EXISTS finos_txns_part_2026_10
+  PARTITION OF finos_transactions_partitioned
+  FOR VALUES FROM ('2026-10-01T00:00:00Z') TO ('2026-11-01T00:00:00Z');
+
+CREATE TABLE IF NOT EXISTS finos_txns_part_2026_11
+  PARTITION OF finos_transactions_partitioned
+  FOR VALUES FROM ('2026-11-01T00:00:00Z') TO ('2026-12-01T00:00:00Z');
+
+CREATE TABLE IF NOT EXISTS finos_txns_part_2026_12
+  PARTITION OF finos_transactions_partitioned
+  FOR VALUES FROM ('2026-12-01T00:00:00Z') TO ('2027-01-01T00:00:00Z');
+
+CREATE TABLE IF NOT EXISTS finos_txns_part_default
+  PARTITION OF finos_transactions_partitioned DEFAULT;
