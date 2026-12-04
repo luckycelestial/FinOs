@@ -27,6 +27,8 @@ export function ProfilePage({
   personaConfig,
   backendProfile,
   pinnedFeatures = [],
+  enabledSpaces = { personal: true, family: true, business: true, investments: true },
+  onToggleSpace,
   onSaveSettings,
   onTogglePinFeature,
   onToast
@@ -418,6 +420,45 @@ export function ProfilePage({
         ) : null}
       </section>
 
+      {/* Bottom Navigation Bar Spaces (Show / Hide in Down Nav Bar) */}
+      <section className="finos-profile-card">
+        <div className="finos-profile-section-head">
+          <Sliders size={16} />
+          <div>
+            <h3>Bottom Navigation Spaces</h3>
+            <p>Choose which tabs appear in the bottom navigation bar</p>
+          </div>
+        </div>
+
+        <div className="finos-feature-checks">
+          {[
+            { key: 'personal', label: 'Personal', desc: 'Budgets, Splits & Savings' },
+            { key: 'family', label: 'Family', desc: 'Neo4j Household Graph' },
+            { key: 'business', label: 'Business', desc: 'Neo4j Suppliers & Customers' },
+            { key: 'investments', label: 'Investments', desc: 'SIPs & Mutual Funds' }
+          ].map((sp) => {
+            const isOn = Boolean(enabledSpaces?.[sp.key]);
+            return (
+              <button
+                key={sp.key}
+                type="button"
+                className={`finos-feature-check ${isOn ? 'pinned' : ''}`}
+                onClick={() => onToggleSpace?.(sp.key)}
+              >
+                <div className="finos-feat-left">
+                  <span className="finos-feat-kind">{isOn ? 'Shown' : 'Hidden'}</span>
+                  <div>
+                    <strong style={{ display: 'block' }}>{sp.label}</strong>
+                    <span style={{ fontSize: '0.67rem', color: '#71717a' }}>{sp.desc}</span>
+                  </div>
+                </div>
+                <span className="finos-feat-state">{isOn ? 'Enabled' : 'Enable'}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Decide What Features You Want (Pinned / Active Modules) */}
       <section className="finos-profile-card">
         <div className="finos-profile-section-head">
@@ -453,16 +494,22 @@ export function ProfilePage({
         </div>
       </section>
 
-      {/* App Route & PWA Info */}
+      {/* Quick Persona Profiles */}
       <section className="finos-profile-card compact">
-        <div className="finos-app-route-foot">
-          <div>
-            <strong>Standalone PWA Path: <code>/{routeSlug}</code></strong>
-            <p>Install this route directly from browser menu (&ldquo;Add to Home screen&rdquo;)</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+          <strong style={{ fontSize: '0.78rem', color: '#ffffff' }}>Demo Persona Profiles</strong>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
+            {[
+              { slug: 'ramesh', label: 'Ramesh' },
+              { slug: 'ashok', label: 'Ashok' },
+              { slug: 'vikram', label: 'Vikram' },
+              { slug: 'velraj', label: 'Velraj' }
+            ].map((p) => (
+              <a key={p.slug} href={`/${p.slug}`} className="finos-launcher-link" style={{ justifyContent: 'center' }}>
+                {p.label}
+              </a>
+            ))}
           </div>
-          <a href="/" className="finos-launcher-link">
-            All Apps <ExternalLink size={12} />
-          </a>
         </div>
       </section>
     </div>

@@ -121,7 +121,7 @@ test('App and ProfilePage render non-empty markup across all standalone PWA rout
     const profileMod = await server.ssrLoadModule('/src/components/ProfilePage.jsx');
     const { getPersonaConfig } = await server.ssrLoadModule('/src/config/personaEngine.js');
 
-    for (const routePath of ['/', '/teen', '/student', '/pro', '/parent', '/business']) {
+    for (const routePath of ['/', '/ramesh', '/ashok', '/vikram', '/velraj']) {
       globalThis.window.location.pathname = routePath;
       const html = renderToString(React.createElement(appMod.default));
       assert.ok(html.length > 1000, `Expected non-empty SSR render for ${routePath}`);

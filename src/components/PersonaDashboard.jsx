@@ -44,6 +44,7 @@ export default function PersonaDashboard({
   highlightedModuleId,
   approvals = [],
   forecastRefreshKey = 0,
+  enabledSpaces = { personal: true, family: true, business: true, investments: true },
   onQuickAction,
   onStartScan,
   onOpenInsights,
@@ -98,7 +99,7 @@ export default function PersonaDashboard({
       <div key={`${activeProfileId}-insights`} className="finos-dashboard-scroll finos-home-pad" style={{ paddingTop: '0.5rem' }}>
         <div className="finos-section-title-row">
           <h2 className="finos-section-title">
-            Intelligence &amp; Forecast • {studentMeta ? studentMeta.label : personaConfig.label}
+            Total Insights &amp; Forecast
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <button
@@ -296,49 +297,57 @@ export default function PersonaDashboard({
           </div>
 
           <div className="finos-tile-actions-grid">
-            <button
-              type="button"
-              className="finos-tile-action-item"
-              onClick={() => onOpenSpace?.('personal')}
-            >
-              <span className="finos-dark-square-icon" style={{ '--tile-color': '#38bdf8' }}>
-                <Wallet size={21} />
-              </span>
-              <span className="finos-circle-label">Personal</span>
-            </button>
+            {enabledSpaces.personal && (
+              <button
+                type="button"
+                className="finos-tile-action-item"
+                onClick={() => onOpenSpace?.('personal')}
+              >
+                <span className="finos-dark-square-icon" style={{ '--tile-color': '#38bdf8' }}>
+                  <Wallet size={21} />
+                </span>
+                <span className="finos-circle-label">Personal</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              className="finos-tile-action-item"
-              onClick={() => onOpenSpace?.('family')}
-            >
-              <span className="finos-dark-square-icon" style={{ '--tile-color': '#a78bfa' }}>
-                <Users size={21} />
-              </span>
-              <span className="finos-circle-label">Family</span>
-            </button>
+            {enabledSpaces.family && (
+              <button
+                type="button"
+                className="finos-tile-action-item"
+                onClick={() => onOpenSpace?.('family')}
+              >
+                <span className="finos-dark-square-icon" style={{ '--tile-color': '#a78bfa' }}>
+                  <Users size={21} />
+                </span>
+                <span className="finos-circle-label">Family</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              className="finos-tile-action-item"
-              onClick={() => onOpenSpace?.('business')}
-            >
-              <span className="finos-dark-square-icon" style={{ '--tile-color': '#22d3ee' }}>
-                <Briefcase size={21} />
-              </span>
-              <span className="finos-circle-label">Business</span>
-            </button>
+            {enabledSpaces.business && (
+              <button
+                type="button"
+                className="finos-tile-action-item"
+                onClick={() => onOpenSpace?.('business')}
+              >
+                <span className="finos-dark-square-icon" style={{ '--tile-color': '#22d3ee' }}>
+                  <Briefcase size={21} />
+                </span>
+                <span className="finos-circle-label">Business</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              className="finos-tile-action-item"
-              onClick={() => onOpenSpace?.('investments')}
-            >
-              <span className="finos-dark-square-icon" style={{ '--tile-color': '#34d399' }}>
-                <TrendingUp size={21} />
-              </span>
-              <span className="finos-circle-label">Investments</span>
-            </button>
+            {enabledSpaces.investments && (
+              <button
+                type="button"
+                className="finos-tile-action-item"
+                onClick={() => onOpenSpace?.('investments')}
+              >
+                <span className="finos-dark-square-icon" style={{ '--tile-color': '#34d399' }}>
+                  <TrendingUp size={21} />
+                </span>
+                <span className="finos-circle-label">Investments</span>
+              </button>
+            )}
           </div>
 
           <div className="finos-more-strip-row">
@@ -355,7 +364,7 @@ export default function PersonaDashboard({
               className="finos-more-strip-btn"
               onClick={onOpenInsights}
             >
-              More <ArrowRight size={13} />
+              Total Insights <ArrowRight size={13} />
             </button>
           </div>
         </section>

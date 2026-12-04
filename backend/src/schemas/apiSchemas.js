@@ -41,7 +41,15 @@ export const updateProfileSettingsSchema = z.object({
     .max(12)
     .optional(),
   priorities: z.array(z.string().min(1).max(64)).max(20).optional(),
-  pinnedFeatures: z.array(z.string().min(1).max(64)).max(20).optional()
+  pinnedFeatures: z.array(z.string().min(1).max(64)).max(20).optional(),
+  enabledSpaces: z
+    .object({
+      personal: z.boolean().optional(),
+      family: z.boolean().optional(),
+      business: z.boolean().optional(),
+      investments: z.boolean().optional()
+    })
+    .optional()
 });
 
 export const updatePreferencesSchema = z.object({

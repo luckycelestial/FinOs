@@ -253,6 +253,8 @@ export class Neo4jGraphRepository {
     );
     await this.ensureSeededProfile('professional');
     await this.ensureSeededProfile('student_hostel');
+    await this.ensureSeededProfile('vikram');
+    await this.ensureSeededProfile('velraj');
   }
 
   async ensureSeededProfile(profileId) {

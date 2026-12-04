@@ -508,6 +508,188 @@ function buildSeedProfiles() {
           ]
         }
       }
+    },
+
+    ramesh: {
+      profileId: 'ramesh',
+      displayName: 'Ramesh Kumar',
+      subtitle: 'Frequent traveller & mobile/broadband recharges',
+      identity: {
+        persona: 'professional',
+        roles: ['commuter', 'personal_payer'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Field Sales Executive',
+        responsibilities: ['Daily travel & cabs', 'Fuel & tolls', 'Mobile & broadband recharges'],
+        enabledSpaces: { personal: true, family: false, business: false, investments: false }
+      },
+      familyMembers: [],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'pro:pay_bills',
+        'student:pay_travel'
+      ],
+      intent: {
+        goals: [
+          { key: 'travel_cap', title: 'Keep monthly travel & fuel under ₹8,000', priority: 'high' }
+        ],
+        priorities: ['travel_pass', 'emis_subscriptions'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(18400),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-RAM-101', amountPaise: toPaise(1240), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Travel', entityId: 'personal', timestamp: new Date(Date.now() - 2 * 3_600_000).toISOString(), merchant: { name: 'IndiGo Shuttle & Metro', upiId: 'metro.rail@mock' } },
+          { txnId: 'TXN-RAM-102', amountPaise: toPaise(799), type: 'debit', status: 'successful', paymentSource: 'google_pay', category: 'Recharge', entityId: 'personal', timestamp: new Date(Date.now() - 10 * 3_600_000).toISOString(), merchant: { name: 'Jio 5G Unlimited Recharge', upiId: 'jio.recharge@mock' } },
+          { txnId: 'TXN-RAM-103', amountPaise: toPaise(2150), type: 'debit', status: 'successful', paymentSource: 'phonepe', category: 'Travel', entityId: 'personal', timestamp: new Date(Date.now() - 32 * 3_600_000).toISOString(), merchant: { name: 'HPCL Highway Fuel', upiId: 'hpcl.fuel@mock' } },
+          { txnId: 'TXN-RAM-104', amountPaise: toPaise(599), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Recharge', entityId: 'personal', timestamp: new Date(Date.now() - 72 * 3_600_000).toISOString(), merchant: { name: 'Airtel Fiber Broadband', upiId: 'airtel.fiber@mock' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'ramesh' })),
+        modules: {
+          travelPass: { metroBalance: 450, monthlyTravelCap: 8000, travelSpent: 5420 },
+          bills: [
+            { id: 'bill_jio', title: 'Jio 5G Mobile Plan', amount: 799, dueInDays: 3 },
+            { id: 'bill_fastag', title: 'FASTag Toll Auto-Topup', amount: 1000, dueInDays: 5 }
+          ]
+        }
+      }
+    },
+
+    ashok: {
+      profileId: 'ashok',
+      displayName: 'Ashok Verma',
+      subtitle: 'Focused on daily groceries & household essentials',
+      identity: {
+        persona: 'professional',
+        roles: ['home_shopper', 'personal_payer'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Retired Bank Officer',
+        responsibilities: ['Daily groceries', 'Fresh produce & dairy'],
+        enabledSpaces: { personal: true, family: false, business: false, investments: false }
+      },
+      familyMembers: [],
+      permissions: ['upi:initiate_demo_payment', 'security:view_controls', 'pro:pay_bills'],
+      intent: {
+        goals: [
+          { key: 'grocery_budget', title: 'Stay within ₹9,000 monthly groceries', priority: 'high' }
+        ],
+        priorities: ['monthly_budget'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(15200),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-ASH-201', amountPaise: toPaise(1420), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Groceries', entityId: 'personal', timestamp: new Date(Date.now() - 3 * 3_600_000).toISOString(), merchant: { name: 'FreshBasket Supermart', upiId: 'freshbasket@mock' } },
+          { txnId: 'TXN-ASH-202', amountPaise: toPaise(680), type: 'debit', status: 'successful', paymentSource: 'google_pay', category: 'Groceries', entityId: 'personal', timestamp: new Date(Date.now() - 20 * 3_600_000).toISOString(), merchant: { name: 'Nandini Daily Dairy', upiId: 'nandinidairy@mock' } },
+          { txnId: 'TXN-ASH-203', amountPaise: toPaise(2390), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Groceries', entityId: 'personal', timestamp: new Date(Date.now() - 50 * 3_600_000).toISOString(), merchant: { name: 'DMart Neighbourhood', upiId: 'dmart@mock' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'ashok' })),
+        modules: {
+          groceryBudget: { budget: 9000, spent: 4490 }
+        }
+      }
+    },
+
+    vikram: {
+      profileId: 'vikram',
+      displayName: 'Vikram Sharma',
+      subtitle: 'SIP wealth builder & family finance planner',
+      identity: {
+        persona: 'professional',
+        roles: ['investor', 'parent', 'family_manager'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Senior Product Architect',
+        responsibilities: ['Monthly SIP investments', 'Family allowances', 'Child education savings'],
+        enabledSpaces: { personal: true, family: true, business: false, investments: true }
+      },
+      familyMembers: [
+        { id: 'fam_priya', name: 'Priya', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 8000 },
+        { id: 'fam_aarav', name: 'Aarav', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 1500 }
+      ],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'pro:invest_sip',
+        'parent:resolve_approvals',
+        'parent:send_allowance'
+      ],
+      intent: {
+        goals: [
+          { key: 'sip_wealth', title: 'Invest ₹25,000/mo across Index & Flexi-cap SIPs', priority: 'high' },
+          { key: 'family_security', title: 'Manage household allowances smoothly', priority: 'high' }
+        ],
+        priorities: ['investments', 'child_approvals'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(64500),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-VIK-301', amountPaise: toPaise(15000), type: 'internal_transfer', status: 'successful', paymentSource: 'finos', category: 'Investments', entityId: 'internal_transfer', timestamp: new Date(Date.now() - 5 * 3_600_000).toISOString(), merchant: { name: 'Nifty 50 Index SIP', upiId: 'nifty50.sip@mock' } },
+          { txnId: 'TXN-VIK-302', amountPaise: toPaise(8000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Family', entityId: 'personal', timestamp: new Date(Date.now() - 26 * 3_600_000).toISOString(), merchant: { name: 'Priya (Spouse)', upiId: 'priya@mockbank' } },
+          { txnId: 'TXN-VIK-303', amountPaise: toPaise(1500), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 48 * 3_600_000).toISOString(), merchant: { name: 'Aarav (Child)', upiId: 'aarav.teen@mockbank' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'vikram' })),
+        modules: {
+          portfolio: { value: 485000, monthlySip: 25000, gainPercent: '+15.4%' }
+        }
+      }
+    },
+
+    velraj: {
+      profileId: 'velraj',
+      displayName: 'Velraj Nair',
+      subtitle: 'Personal wealth, family & retail business operations',
+      identity: {
+        persona: 'business',
+        roles: ['business_owner', 'investor', 'family_manager'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Retail & Wholesale Founder',
+        responsibilities: ['Supplier payments', 'Customer collections', 'Family & SIP investments'],
+        enabledSpaces: { personal: true, family: true, business: true, investments: true }
+      },
+      familyMembers: [
+        { id: 'fam_priya', name: 'Priya', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 10000 },
+        { id: 'fam_aarav', name: 'Aarav', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 2000 }
+      ],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'business:collect_qr',
+        'business:view_cashflow',
+        'business:collect_invoices',
+        'business:pay_suppliers',
+        'pro:invest_sip',
+        'parent:send_allowance'
+      ],
+      intent: {
+        goals: [
+          { key: 'biz_working_capital', title: 'Maintain ₹50,000+ supplier buffer', priority: 'high' },
+          { key: 'velraj_sip', title: 'Grow business surplus into Index SIPs', priority: 'medium' }
+        ],
+        priorities: ['cash_flow_prediction', 'invoices_pending', 'investments'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(112500),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-VEL-401', amountPaise: toPaise(18500), type: 'credit', status: 'successful', paymentSource: 'paytm', category: 'Sales', entityId: 'business', timestamp: new Date(Date.now() - 3 * 3_600_000).toISOString(), merchant: { name: 'Urban Craft Cafe (Client)', upiId: 'urbancraft@mock' } },
+          { txnId: 'TXN-VEL-402', amountPaise: toPaise(14500), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Supplier Payment', entityId: 'business', timestamp: new Date(Date.now() - 18 * 3_600_000).toISOString(), merchant: { name: 'Metro Paper & Packaging', upiId: 'metropack@mock' } },
+          { txnId: 'TXN-VEL-403', amountPaise: toPaise(10000), type: 'internal_transfer', status: 'successful', paymentSource: 'finos', category: 'Investments', entityId: 'internal_transfer', timestamp: new Date(Date.now() - 36 * 3_600_000).toISOString(), merchant: { name: 'Parag Parikh Flexi SIP', upiId: 'ppfas.sip@mock' } },
+          { txnId: 'TXN-VEL-404', amountPaise: toPaise(2000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 60 * 3_600_000).toISOString(), merchant: { name: 'Aarav (Child)', upiId: 'aarav.teen@mockbank' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'velraj' })),
+        modules: {
+          cashFlow: { todaySales: 18500, pendingReceivables: 27900, upcomingOutflows: 26500, hasShortageRisk: false }
+        }
+      }
     }
   };
 }
@@ -709,6 +891,12 @@ export class InMemoryDemoRepository extends ProfileRepository {
 
     if (typeof settings.displayName === 'string') target.displayName = settings.displayName;
     if (typeof settings.occupation === 'string') target.identity.occupation = settings.occupation;
+    if (settings.enabledSpaces && typeof settings.enabledSpaces === 'object') {
+      target.identity.enabledSpaces = {
+        ...(target.identity.enabledSpaces || { personal: true, family: true, business: true, investments: true }),
+        ...settings.enabledSpaces
+      };
+    }
     if (Array.isArray(settings.responsibilities)) target.identity.responsibilities = clone(settings.responsibilities);
     if (Array.isArray(settings.familyMembers) && target.identity.controlMode === 'own_controlled') {
       target.familyMembers = clone(settings.familyMembers);

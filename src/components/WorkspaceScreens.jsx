@@ -18,6 +18,7 @@ import { formatINR } from '../utils/mockData';
 import { finosApi } from '../services/finosApi';
 import { PERSONA_CONFIGS } from '../config/personaEngine';
 import DynamicPersonaModules from './DynamicPersonaModules';
+import SpaceInsightsAndHistory from './SpaceInsightsAndHistory';
 
 function ScreenHeader({ title, subtitle, onBack, badge }) {
   return (
@@ -47,6 +48,8 @@ export function PersonalScreen({
   onBack,
   onOpenSavings,
   onOpenInvestments,
+  onOpenTotalInsights,
+  onOpenTotalHistory,
   onTriggerPayment,
   onBoostGoal,
   onResolveApproval,
@@ -113,6 +116,15 @@ export function PersonalScreen({
         onRequestApproval={onRequestApproval}
         onCollectInvoice={onCollectInvoice}
       />
+
+      <SpaceInsightsAndHistory
+        space="personal"
+        spaceLabel="Personal"
+        transactions={transactions}
+        balance={balance}
+        onOpenTotalInsights={onOpenTotalInsights}
+        onOpenTotalHistory={onOpenTotalHistory}
+      />
     </div>
   );
 }
@@ -123,7 +135,9 @@ export function SavingsScreen({
   transactions,
   moduleState,
   onBack,
-  onBoostGoal
+  onBoostGoal,
+  onOpenTotalInsights,
+  onOpenTotalHistory
 }) {
   const teenGoalsMod = PERSONA_CONFIGS.teenager.modules.find((m) => m.id === 'savings_goals');
   const goals = teenGoalsMod?.data?.goals || [];
@@ -160,6 +174,16 @@ export function SavingsScreen({
         showRankingMeta={false}
         onBoostGoal={onBoostGoal}
       />
+
+      <SpaceInsightsAndHistory
+        space="savings"
+        spaceLabel="Savings"
+        transactions={transactions}
+        balance={balance}
+        extraMeta={{ totalSaved }}
+        onOpenTotalInsights={onOpenTotalInsights}
+        onOpenTotalHistory={onOpenTotalHistory}
+      />
     </div>
   );
 }
@@ -170,7 +194,9 @@ export function InvestmentsScreen({
   transactions,
   moduleState,
   onBack,
-  onTriggerPayment
+  onTriggerPayment,
+  onOpenTotalInsights,
+  onOpenTotalHistory
 }) {
   const invMod = PERSONA_CONFIGS.professional.modules.find((m) => m.id === 'investments');
   const funds = invMod?.data?.funds || [];
@@ -203,6 +229,16 @@ export function InvestmentsScreen({
         showRankingMeta={false}
         onTriggerPayment={onTriggerPayment}
       />
+
+      <SpaceInsightsAndHistory
+        space="investments"
+        spaceLabel="Investments"
+        transactions={transactions}
+        balance={balance}
+        extraMeta={{ portfolioValue: totalValue }}
+        onOpenTotalInsights={onOpenTotalInsights}
+        onOpenTotalHistory={onOpenTotalHistory}
+      />
     </div>
   );
 }
@@ -211,8 +247,12 @@ export function InvestmentsScreen({
 export function FamilyGraphScreen({
   profileId,
   isBelow18,
+  transactions = [],
+  balance = 0,
   onBack,
   onTriggerPayment,
+  onOpenTotalInsights,
+  onOpenTotalHistory,
   onToast
 }) {
   const [graph, setGraph] = useState(null);
@@ -390,6 +430,19 @@ export function FamilyGraphScreen({
           </button>
         </form>
       )}
+
+      <SpaceInsightsAndHistory
+        space="family"
+        spaceLabel="Family"
+        transactions={transactions}
+        balance={balance}
+        extraMeta={{
+          memberCount: members.length,
+          monthlyAllowance: graph?.totalMonthlyAllowance || 0
+        }}
+        onOpenTotalInsights={onOpenTotalInsights}
+        onOpenTotalHistory={onOpenTotalHistory}
+      />
     </div>
   );
 }
@@ -397,9 +450,13 @@ export function FamilyGraphScreen({
 /* 5. BUSINESS GRAPH SCREEN (Neo4j Suppliers & Customers Network) */
 export function BusinessGraphScreen({
   profileId,
+  transactions = [],
+  balance = 0,
   onBack,
   onTriggerPayment,
   onSimulateIncoming,
+  onOpenTotalInsights,
+  onOpenTotalHistory,
   onToast
 }) {
   const [graph, setGraph] = useState(null);
@@ -620,6 +677,19 @@ export function BusinessGraphScreen({
           <span>Add to Business Graph</span>
         </button>
       </form>
+
+      <SpaceInsightsAndHistory
+        space="business"
+        spaceLabel="Business"
+        transactions={transactions}
+        balance={balance}
+        extraMeta={{
+          totalPayable: graph?.totals?.totalPayable || 0,
+          totalReceivable: graph?.totals?.totalReceivable || 0
+        }}
+        onOpenTotalInsights={onOpenTotalInsights}
+        onOpenTotalHistory={onOpenTotalHistory}
+      />
     </div>
   );
 }

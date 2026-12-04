@@ -5,14 +5,14 @@ import {
   HelpCircle,
   Home,
   ScanLine,
-  Sparkles,
-  Clock,
-  User,
+  Wallet,
+  Users,
+  Briefcase,
+  TrendingUp,
+  Settings,
   QrCode,
   CheckCircle2,
-  RotateCw,
-  ArrowUpRight,
-  Database
+  RotateCw
 } from 'lucide-react';
 import {
   PERSONA_CONFIGS,
@@ -60,13 +60,67 @@ const STORAGE_KEY_LEDGERS = 'finos_profile_ledgers_v3';
 const STORAGE_KEY_STUDENT_PROFILE = 'finos_active_student_profile_v1';
 const STORAGE_KEY_ONBOARDED_USER = 'finos_onboarded_user_v1';
 
+const NAMED_PERSONA_PATHS = {
+  '/ramesh': {
+    profileId: 'ramesh',
+    personaId: 'professional',
+    name: 'Ramesh Kumar',
+    ageGroup: 'above_18',
+    occupation: 'Field Sales Executive',
+    businessName: '',
+    enabledSpaces: { personal: true, family: false, business: false, investments: false }
+  },
+  '/ashok': {
+    profileId: 'ashok',
+    personaId: 'professional',
+    name: 'Ashok Verma',
+    ageGroup: 'above_18',
+    occupation: 'Retired Bank Officer',
+    businessName: '',
+    enabledSpaces: { personal: true, family: false, business: false, investments: false }
+  },
+  '/vikram': {
+    profileId: 'vikram',
+    personaId: 'professional',
+    name: 'Vikram Sharma',
+    ageGroup: 'above_18',
+    occupation: 'Senior Product Architect',
+    businessName: '',
+    enabledSpaces: { personal: true, family: true, business: false, investments: true }
+  },
+  '/velraj': {
+    profileId: 'velraj',
+    personaId: 'business',
+    name: 'Velraj Nair',
+    ageGroup: 'above_18',
+    occupation: 'Retail & Wholesale Founder',
+    businessName: 'Velraj Retail & Supply',
+    enabledSpaces: { personal: true, family: true, business: true, investments: true }
+  }
+};
+
+function resolveNamedRoutePersona() {
+  if (typeof window === 'undefined') return null;
+  const path = window.location.pathname.toLowerCase();
+  for (const [prefix, meta] of Object.entries(NAMED_PERSONA_PATHS)) {
+    if (path === prefix || path.startsWith(`${prefix}/`)) {
+      return { onboarded: true, ...meta };
+    }
+  }
+  return null;
+}
+
 const ALL_PROFILE_IDS = [
   'teenager',
   'student_hostel',
   'student_dayscholar',
   'professional',
   'parent',
-  'business'
+  'business',
+  'ramesh',
+  'ashok',
+  'vikram',
+  'velraj'
 ];
 
 function buildInitialLedgerForProfile(profileId) {
@@ -87,7 +141,7 @@ function buildInitialLedgerForProfile(profileId) {
     };
   }
 
-  const cfg = PERSONA_CONFIGS[profileId];
+  const cfg = PERSONA_CONFIGS[profileId] || PERSONA_CONFIGS.professional;
   return {
     balancePaise: toPaise(cfg.profile.initialBalance),
     transactions: cfg.initialTransactions.map((t) =>
@@ -112,7 +166,9 @@ function buildInitialLedgers() {
 }
 
 export default function MockPayment() {
+  const routePersona = resolveNamedRoutePersona();
   const [onboardedUser, setOnboardedUser] = useState(() => {
+    if (routePersona) return routePersona;
     if (typeof window === 'undefined') return null;
     try {
       const saved = localStorage.getItem(STORAGE_KEY_ONBOARDED_USER);
@@ -123,16 +179,23 @@ export default function MockPayment() {
   });
   const [onboardingLoading, setOnboardingLoading] = useState(false);
   const [workspaceScreen, setWorkspaceScreen] = useState(null); // 'personal' | 'savings' | 'investments' | 'family' | 'business' | null
+  const [enabledSpaces, setEnabledSpaces] = useState(() => ({
+    personal: true,
+    family: routePersona ? routePersona.enabledSpaces.family : true,
+    business: routePersona ? routePersona.enabledSpaces.business : true,
+    investments: routePersona ? routePersona.enabledSpaces.investments : true
+  }));
 
-  const activePersonaId = onboardedUser?.ageGroup === 'below_18' ? 'teenager' : 'professional';
-  const routeSlug = 'finos';
+  const activeProfileId =
+    onboardedUser?.profileId || (onboardedUser?.ageGroup === 'below_18' ? 'teenager' : 'professional');
+  const activePersonaId =
+    routePersona?.personaId || (onboardedUser?.ageGroup === 'below_18' ? 'teenager' : 'professional');
+  const routeSlug = activeProfileId;
 
   const [activeStudentProfileId, setActiveStudentProfileId] = useState(() => {
     const saved = localStorage.getItem(STORAGE_KEY_STUDENT_PROFILE);
     return saved && STUDENT_DEMO_PROFILES[saved] ? saved : 'student_hostel';
   });
-
-  const activeProfileId = activePersonaId;
 
   const [backendProfile, setBackendProfile] = useState(null);
 
@@ -215,6 +278,15 @@ export default function MockPayment() {
         if (cancelled || !res?.profile) return;
         const prof = res.profile;
         setBackendProfile(prof);
+        if (prof.identity?.enabledSpaces) {
+          setEnabledSpaces({
+            personal: true,
+            family: false,
+            business: false,
+            investments: false,
+            ...prof.identity.enabledSpaces
+          });
+        }
         const snap = prof.financialSnapshot;
         if (snap && typeof snap.balancePaise === 'number') {
           setLedgers((prev) => {
@@ -434,6 +506,24 @@ export default function MockPayment() {
     refreshContext();
     refreshApprovals();
     return res?.profile;
+  };
+
+  const handleToggleSpace = async (spaceKey) => {
+    soundFx.playKeypadClick();
+    const nextSpaces = {
+      ...enabledSpaces,
+      [spaceKey]: !enabledSpaces[spaceKey]
+    };
+    setEnabledSpaces(nextSpaces);
+    if (workspaceScreen === spaceKey && !nextSpaces[spaceKey]) {
+      setWorkspaceScreen(null);
+    }
+    try {
+      await finosApi.updateProfileSettings(activeProfileId, { enabledSpaces: nextSpaces });
+      showToast(`${spaceKey.charAt(0).toUpperCase() + spaceKey.slice(1)} ${nextSpaces[spaceKey] ? 'enabled' : 'hidden'} in bottom bar`);
+    } catch (_err) {
+      // local state still reflects preference
+    }
   };
 
   const handleTogglePinAndSync = async (featureId) => {
@@ -1538,6 +1628,11 @@ export default function MockPayment() {
                     onBack={() => setWorkspaceScreen(null)}
                     onOpenSavings={() => setWorkspaceScreen('savings')}
                     onOpenInvestments={() => setWorkspaceScreen('investments')}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
                     onTriggerPayment={handleTriggerModulePayment}
                     onBoostGoal={handleBoostGoal}
                     onResolveApproval={handleResolveApproval}
@@ -1553,6 +1648,11 @@ export default function MockPayment() {
                     moduleState={activeLedger.moduleState}
                     onBack={() => setWorkspaceScreen('personal')}
                     onBoostGoal={handleBoostGoal}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
                   />
                 )}
 
@@ -1563,6 +1663,11 @@ export default function MockPayment() {
                     moduleState={activeLedger.moduleState}
                     onBack={() => setWorkspaceScreen('personal')}
                     onTriggerPayment={handleTriggerModulePayment}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
                   />
                 )}
 
@@ -1570,8 +1675,15 @@ export default function MockPayment() {
                   <FamilyGraphScreen
                     profileId={activeProfileId}
                     isBelow18={onboardedUser.ageGroup === 'below_18'}
+                    transactions={activeLedger.transactions}
+                    balance={activeBalanceRupees}
                     onBack={() => setWorkspaceScreen(null)}
                     onTriggerPayment={handleTriggerModulePayment}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
                     onToast={showToast}
                   />
                 )}
@@ -1579,9 +1691,16 @@ export default function MockPayment() {
                 {paymentStep === 'idle' && workspaceScreen === 'business' && (
                   <BusinessGraphScreen
                     profileId={activeProfileId}
+                    transactions={activeLedger.transactions}
+                    balance={activeBalanceRupees}
                     onBack={() => setWorkspaceScreen(null)}
                     onTriggerPayment={handleTriggerModulePayment}
                     onSimulateIncoming={handleSimulateIncoming}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
                     onToast={showToast}
                   />
                 )}
@@ -1630,6 +1749,17 @@ export default function MockPayment() {
                         </button>
                         <button
                           type="button"
+                          className={`finos-icon-circle-btn ${navTab === 'profile' ? 'active' : ''}`}
+                          onClick={() => {
+                            setWorkspaceScreen(null);
+                            setNavTab('profile');
+                          }}
+                          title="Settings & Profile"
+                        >
+                          <Settings size={15} />
+                        </button>
+                        <button
+                          type="button"
                           className="finos-icon-circle-btn"
                           onClick={() => setIsSecurityOpen(true)}
                           title="Security & App Controls"
@@ -1646,6 +1776,8 @@ export default function MockPayment() {
                         personaConfig={personaConfig}
                         backendProfile={backendProfile}
                         pinnedFeatures={pinnedFeatures}
+                        enabledSpaces={enabledSpaces}
+                        onToggleSpace={handleToggleSpace}
                         onSaveSettings={handleSaveProfileSettings}
                         onTogglePinFeature={handleTogglePinAndSync}
                         onToast={showToast}
@@ -1665,6 +1797,7 @@ export default function MockPayment() {
                         highlightedModuleId={highlightedModuleId}
                         approvals={approvals}
                         forecastRefreshKey={forecastRefreshKey}
+                        enabledSpaces={enabledSpaces}
                         onQuickAction={handleQuickAction}
                         onStartScan={handleStartScan}
                         onOpenInsights={() => setNavTab('insights')}
@@ -1744,35 +1877,34 @@ export default function MockPayment() {
             )}
           </div>
 
-          {Boolean(onboardedUser) && paymentStep === 'idle' && !workspaceScreen && (
+          {Boolean(onboardedUser) && paymentStep === 'idle' && (
             <nav className="finos-bottom-nav" aria-label="Primary app navigation">
               <button
                 type="button"
-                className={`finos-nav-tab ${navTab === 'home' ? 'active' : ''}`}
+                className={`finos-nav-tab ${!workspaceScreen && navTab === 'home' ? 'active' : ''}`}
                 onClick={() => {
                   setWorkspaceScreen(null);
                   setNavTab('home');
                 }}
               >
                 <span className="finos-nav-icon-pill">
-                  <Home size={19} />
+                  <Home size={18} />
                 </span>
                 <span>Home</span>
               </button>
 
-              <button
-                type="button"
-                className={`finos-nav-tab ${navTab === 'insights' ? 'active' : ''}`}
-                onClick={() => {
-                  setWorkspaceScreen(null);
-                  setNavTab('insights');
-                }}
-              >
-                <span className="finos-nav-icon-pill">
-                  <Sparkles size={19} />
-                </span>
-                <span>Insights</span>
-              </button>
+              {enabledSpaces.personal && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'personal' || workspaceScreen === 'savings' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('personal')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Wallet size={18} />
+                  </span>
+                  <span>Personal</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1782,31 +1914,48 @@ export default function MockPayment() {
                 title="Scan & Pay"
               >
                 <span className="finos-nav-qr-circle">
-                  <ScanLine size={22} />
+                  <ScanLine size={20} />
                 </span>
               </button>
 
-              <button
-                type="button"
-                className="finos-nav-tab"
-                onClick={() => setIsHistoryOpen(true)}
-              >
-                <span className="finos-nav-icon-pill">
-                  <Clock size={19} />
-                </span>
-                <span>History</span>
-              </button>
+              {enabledSpaces.family && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'family' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('family')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Users size={18} />
+                  </span>
+                  <span>Family</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                className={`finos-nav-tab ${navTab === 'profile' ? 'active' : ''}`}
-                onClick={() => setNavTab('profile')}
-              >
-                <span className="finos-nav-icon-pill">
-                  <User size={19} />
-                </span>
-                <span>Profile</span>
-              </button>
+              {enabledSpaces.business && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'business' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('business')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Briefcase size={18} />
+                  </span>
+                  <span>Business</span>
+                </button>
+              )}
+
+              {enabledSpaces.investments && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'investments' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('investments')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <TrendingUp size={18} />
+                  </span>
+                  <span>Invest</span>
+                </button>
+              )}
             </nav>
           )}
 
