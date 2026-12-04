@@ -10,6 +10,7 @@ import {
   Briefcase,
   TrendingUp,
   Settings,
+  User,
   QrCode,
   CheckCircle2,
   RotateCw
@@ -1956,6 +1957,20 @@ export default function MockPayment() {
                   <span>Invest</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                className={`finos-nav-tab ${!workspaceScreen && navTab === 'profile' ? 'active' : ''}`}
+                onClick={() => {
+                  setWorkspaceScreen(null);
+                  setNavTab('profile');
+                }}
+              >
+                <span className="finos-nav-icon-pill">
+                  <User size={18} />
+                </span>
+                <span>User</span>
+              </button>
             </nav>
           )}
 
