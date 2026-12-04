@@ -1,19 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import jsQR from 'jsqr';
-import {
-  QrCode,
-  Camera,
-  ImagePlus,
-  Store,
-  Coffee,
-  BookOpen,
-  Cpu,
-  Award,
-  ArrowRight,
-  ArrowLeft,
-  ShieldCheck,
-  Zap
-} from 'lucide-react';
+import { QrCode, ImagePlus, ArrowLeft } from 'lucide-react';
 import { DEMO_MERCHANTS } from '../utils/mockData';
 import { soundFx } from '../utils/audio';
 import { parseUpiQrPayload } from '../utils/upiParser';
@@ -26,19 +13,16 @@ export default function QRScanner({
   onBack,
   personaLabel
 }) {
-  const [activeTab, setActiveTab] = useState('scan'); // 'scan', 'merchants', 'custom'
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const [customName, setCustomName] = useState('');
-  const [customUpi, setCustomUpi] = useState('');
   const [useCamera, setUseCamera] = useState(true);
   const [cameraError, setCameraError] = useState(null);
-  const [scanStatus, setScanStatus] = useState('');
+  const [scanStatus, setScanStatus] = useState('Point camera at any UPI QR code');
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
   const scanLockRef = useRef(false);
-  const shouldStreamCamera = useCamera && activeTab === 'scan';
+
+  const featuredMerchant = merchants[0] || DEMO_MERCHANTS[0];
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -65,9 +49,9 @@ export default function QRScanner({
     [onSelectMerchant, stopCameraStream]
   );
 
-  // Camera start / stop + real-time QR frame decoding loop
+  // Open rear camera by default & decode QR frames continuously
   useEffect(() => {
-    if (!shouldStreamCamera) {
+    if (!useCamera) {
       stopCameraStream();
       scanLockRef.current = false;
       return undefined;
@@ -77,7 +61,7 @@ export default function QRScanner({
     let scanTimer = null;
     scanLockRef.current = false;
     setCameraError(null);
-    setScanStatus('Point camera at any UPI QR code...');
+    setScanStatus('Point camera at any UPI QR code');
 
     const detector =
       typeof window !== 'undefined' && 'BarcodeDetector' in window
@@ -85,7 +69,7 @@ export default function QRScanner({
         : null;
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Camera unavailable on this context — use Mock QR or Upload QR below.');
+      setCameraError('Camera unavailable — tap Mock QR or Upload QR below');
       setUseCamera(false);
       return undefined;
     }
@@ -145,7 +129,7 @@ export default function QRScanner({
       })
       .catch(() => {
         if (!cancelled) {
-          setCameraError('Camera access unavailable or denied — use Upload QR or Saved QR.');
+          setCameraError('Camera unavailable — tap Mock QR or Upload QR below');
           setUseCamera(false);
         }
       });
@@ -155,9 +139,9 @@ export default function QRScanner({
       if (scanTimer) clearInterval(scanTimer);
       stopCameraStream();
     };
-  }, [shouldStreamCamera, handleDecodedPayload, stopCameraStream]);
+  }, [useCamera, handleDecodedPayload, stopCameraStream]);
 
-  // Decode UPI QR from uploaded gallery screenshot / photo
+  // Decode UPI QR from uploaded gallery image
   const handleImageUpload = (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -191,56 +175,6 @@ export default function QRScanner({
     reader.readAsDataURL(file);
   };
 
-  const featuredMerchant = merchants[selectedIdx] || merchants[0] || DEMO_MERCHANTS[0];
-
-  const handleScanPreset = (merchant) => {
-    soundFx.playScanBeep();
-    onSelectMerchant(merchant);
-  };
-
-  const handleCustomSubmit = (e) => {
-    e.preventDefault();
-    if (!customName.trim() || !customUpi.trim()) return;
-
-    let sanitizedUpi = customUpi.trim().toLowerCase();
-    if (!sanitizedUpi.includes('@')) {
-      sanitizedUpi = `${sanitizedUpi}@mock`;
-    }
-
-    const customMerchant = {
-      id: `custom_${Date.now()}`,
-      name: customName.trim(),
-      upiId: sanitizedUpi,
-      category: 'UPI Transfer',
-      verified: true,
-      avatarBg: 'var(--persona-accent, #7c3aed)',
-      initial: customName.trim().charAt(0).toUpperCase(),
-      defaultAmount: 500,
-      note: 'UPI payment',
-      isExternalRealUpi: !sanitizedUpi.endsWith('@mock') && !sanitizedUpi.endsWith('@mockbank')
-    };
-
-    soundFx.playScanBeep();
-    onSelectMerchant(customMerchant);
-  };
-
-  const getCategoryIcon = (id) => {
-    switch (id) {
-      case 'catering':
-        return <Store size={16} />;
-      case 'cafeteria':
-        return <Coffee size={16} />;
-      case 'bookstore':
-        return <BookOpen size={16} />;
-      case 'labsupplies':
-        return <Cpu size={16} />;
-      case 'techfest':
-        return <Award size={16} />;
-      default:
-        return <Store size={16} />;
-    }
-  };
-
   return (
     <div className="scanner-container oled-flow-screen">
       {/* Clean Top Bar */}
@@ -252,233 +186,73 @@ export default function QRScanner({
           <span className="oled-header-title">Scan &amp; Pay</span>
           <span className="oled-header-sub">{personaLabel ? `${personaLabel} · UPI` : 'UPI QR'}</span>
         </div>
-        <button
-          type="button"
-          className={`finos-icon-circle-btn ${useCamera ? 'active' : ''}`}
-          onClick={() => setUseCamera((prev) => !prev)}
-          title={useCamera ? 'Stop Camera' : 'Open Camera Scanner'}
-          aria-label="Toggle camera"
-        >
-          <Camera size={16} />
-        </button>
       </div>
 
-      {/* Mode Selector Tabs */}
-      <div className="oled-segmented-tabs">
-        <button
-          type="button"
-          className={`oled-seg-tab ${activeTab === 'scan' ? 'active' : ''}`}
-          onClick={() => setActiveTab('scan')}
-        >
-          <QrCode size={15} />
-          <span>Scan QR</span>
-        </button>
-        <button
-          type="button"
-          className={`oled-seg-tab ${activeTab === 'merchants' ? 'active' : ''}`}
-          onClick={() => setActiveTab('merchants')}
-        >
-          <Store size={15} />
-          <span>Payees</span>
-        </button>
-        <button
-          type="button"
-          className={`oled-seg-tab ${activeTab === 'custom' ? 'active' : ''}`}
-          onClick={() => setActiveTab('custom')}
-        >
-          <Zap size={15} />
-          <span>UPI ID</span>
-        </button>
-      </div>
-
-      {activeTab === 'scan' && (
-        <div className="scanner-view-wrapper">
-          <div className="oled-viewfinder-box">
-            {useCamera ? (
-              <video ref={videoRef} autoPlay playsInline muted className="camera-video-stream" />
-            ) : (
-              <div className="oled-qr-stage">
-                <div className="oled-real-qr-frame">
-                  <RealQrCode
-                    upiId={featuredMerchant.upiId}
-                    name={featuredMerchant.name}
-                    amount={featuredMerchant.defaultAmount}
-                    size={168}
-                  />
-                </div>
-                <div className="oled-qr-meta">
-                  <strong>{featuredMerchant.name}</strong>
-                  <span>{featuredMerchant.upiId}</span>
-                </div>
+      {/* Auto-Opened Camera Viewfinder (with Real QR Fallback if Camera Unavailable) */}
+      <div className="scanner-view-wrapper" style={{ flex: 1, justifyContent: 'space-between' }}>
+        <div className="oled-viewfinder-box" style={{ flex: 1, maxHeight: '380px' }}>
+          {useCamera ? (
+            <video ref={videoRef} autoPlay playsInline muted className="camera-video-stream" />
+          ) : (
+            <div className="oled-qr-stage">
+              <div className="oled-real-qr-frame">
+                <RealQrCode
+                  upiId={featuredMerchant.upiId}
+                  name={featuredMerchant.name}
+                  amount={featuredMerchant.defaultAmount}
+                  size={172}
+                />
               </div>
-            )}
-
-            <div className="corner-bracket top-left" />
-            <div className="corner-bracket top-right" />
-            <div className="corner-bracket bottom-left" />
-            <div className="corner-bracket bottom-right" />
-            <div className="scanning-laser" />
-          </div>
-
-          <p className="scanner-instruction">
-            {cameraError || (useCamera ? scanStatus : 'Scan with phone camera, upload a QR image, or pay saved merchant')}
-          </p>
-
-          {/* Always-visible Mock QR CTA + Gallery/Camera toggle controls */}
-          <div className="scanner-actions">
-            <button
-              id="use-demo-qr-btn"
-              type="button"
-              className="oled-primary-cta"
-              onClick={() => {
-                stopCameraStream();
-                if (onQuickDemo) onQuickDemo(featuredMerchant);
-                else handleScanPreset(featuredMerchant);
-              }}
-            >
-              <QrCode size={18} />
-              <span>Mock QR · Pay {featuredMerchant.name}</span>
-            </button>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-            <button
-              type="button"
-              className="oled-secondary-cta"
-              style={{ padding: '0.58rem 0.65rem', fontSize: '0.76rem' }}
-              onClick={() => setUseCamera((prev) => !prev)}
-            >
-              <Camera size={14} />
-              <span>{useCamera ? 'Show Mock QR' : 'Open Camera'}</span>
-            </button>
-
-            <button
-              type="button"
-              className="oled-secondary-cta"
-              style={{ padding: '0.58rem 0.65rem', fontSize: '0.76rem' }}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImagePlus size={14} />
-              <span>Upload QR Image</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleImageUpload}
-              style={{ display: 'none' }}
-            />
-          </div>
-
-          {/* Switch Active Merchant QR Carousel (always accessible to pick any Mock QR) */}
-          {merchants.length > 1 && (
-            <div className="oled-qr-picker-strip">
-              {merchants.map((m, idx) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`oled-qr-picker-btn ${idx === selectedIdx ? 'active' : ''}`}
-                  onClick={() => {
-                    soundFx.playKeypadClick();
-                    setSelectedIdx(idx);
-                    setCameraError(null);
-                  }}
-                >
-                  {m.name}
-                </button>
-              ))}
+              <div className="oled-qr-meta">
+                <strong>{featuredMerchant.name}</strong>
+                <span>{featuredMerchant.upiId}</span>
+              </div>
             </div>
           )}
+
+          <div className="corner-bracket top-left" />
+          <div className="corner-bracket top-right" />
+          <div className="corner-bracket bottom-left" />
+          <div className="corner-bracket bottom-right" />
+          <div className="scanning-laser" />
         </div>
-      )}
 
-      {activeTab === 'merchants' && (
-        <div className="preset-merchants-list">
-          <div className="oled-merchant-list">
-            {merchants.map((merchant) => (
-              <button
-                key={merchant.id}
-                type="button"
-                className="oled-merchant-row"
-                onClick={() => handleScanPreset(merchant)}
-              >
-                <div
-                  className="merchant-avatar"
-                  style={{ background: merchant.avatarBg || 'var(--persona-accent)' }}
-                >
-                  {merchant.initial}
-                </div>
-                <div className="merchant-info">
-                  <div className="merchant-title-row">
-                    <span className="merchant-name">{merchant.name}</span>
-                    <ShieldCheck size={14} className="verified-badge-icon" />
-                  </div>
-                  <span className="merchant-upi">{merchant.upiId}</span>
-                  <span className="merchant-category">
-                    {getCategoryIcon(merchant.id)} {merchant.category}
-                  </span>
-                </div>
-                <ArrowRight size={17} style={{ color: '#71717a', flexShrink: 0 }} />
-              </button>
-            ))}
-          </div>
+        <p className="scanner-instruction">{cameraError || scanStatus}</p>
+
+        {/* Exactly 2 Bottom Buttons: Mock QR > Merchant, Upload QR */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+          <button
+            id="use-demo-qr-btn"
+            type="button"
+            className="oled-primary-cta"
+            onClick={() => {
+              stopCameraStream();
+              soundFx.playScanBeep();
+              if (onQuickDemo) onQuickDemo(featuredMerchant);
+              else onSelectMerchant(featuredMerchant);
+            }}
+          >
+            <QrCode size={18} />
+            <span>Mock QR &gt; {featuredMerchant.name}</span>
+          </button>
+
+          <button
+            type="button"
+            className="oled-secondary-cta"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <ImagePlus size={17} />
+            <span>Upload QR</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImageUpload}
+            style={{ display: 'none' }}
+          />
         </div>
-      )}
-
-      {activeTab === 'custom' && (
-        <div className="custom-qr-wrapper">
-          <form onSubmit={handleCustomSubmit} className="custom-merchant-form">
-            <div className="form-group">
-              <label>Payee Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Rohan Sharma"
-                value={customName}
-                onChange={(e) => setCustomName(e.target.value)}
-                required
-                className="oled-text-input"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>UPI ID</label>
-              <input
-                type="text"
-                placeholder="e.g. rohan@okaxis or merchant@upi"
-                value={customUpi}
-                onChange={(e) => setCustomUpi(e.target.value)}
-                required
-                className="oled-text-input"
-              />
-              <span className="helper-text">
-                Enter any real VPA (e.g. @okaxis / @ybl) for UPI app handoff or @mock for demo
-              </span>
-            </div>
-
-            {customName.trim() && customUpi.trim() && (
-              <div className="oled-custom-qr-preview">
-                <div className="oled-real-qr-frame">
-                  <RealQrCode
-                    upiId={customUpi.includes('@') ? customUpi.trim() : `${customUpi.trim()}@mock`}
-                    name={customName.trim()}
-                    size={128}
-                  />
-                </div>
-                <span className="oled-header-sub">Live UPI QR ready</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="oled-primary-cta"
-              disabled={!customName.trim() || !customUpi.trim()}
-            >
-              <ArrowRight size={18} />
-              <span>Continue to Pay</span>
-            </button>
-          </form>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
