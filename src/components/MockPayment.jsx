@@ -671,6 +671,48 @@ export default function MockPayment() {
     showToast('External UPI payment cancelled');
   };
 
+  const handleCreatePostPaymentSplit = ({
+    transaction,
+    splitCount,
+    participants = [],
+    perPersonAmount
+  }) => {
+    soundFx.playKeypadClick();
+    const splitRecord = {
+      id: `split_post_${Date.now()}`,
+      txnId: transaction.txnId,
+      merchantName: transaction.merchant?.name || 'UPI Payee',
+      totalAmount: transaction.amount,
+      splitCount,
+      participants,
+      perPersonAmount,
+      createdAt: new Date().toISOString()
+    };
+
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const existingSplits = curr.moduleState?.createdSplits || [];
+      return {
+        ...prev,
+        [activeProfileId]: {
+          ...curr,
+          moduleState: {
+            ...curr.moduleState,
+            createdSplits: [splitRecord, ...existingSplits]
+          }
+        }
+      };
+    });
+
+    trackEvent('split_created', 'split_bills', {
+      txnId: transaction.txnId,
+      splitCount,
+      perPersonAmount
+    });
+    showToast(`Split ₹${formatINR(transaction.amount)} across ${splitCount} (₹${formatINR(perPersonAmount)} each)`);
+  };
+
   // Step 3 -> Step 4
   const handlePinSuccess = () => {
     setPaymentStep('processing');
@@ -1691,6 +1733,7 @@ export default function MockPayment() {
                   <PaymentSuccess
                     transaction={lastTransaction}
                     payerProfile={effectivePayerProfile}
+                    onCreateSplit={handleCreatePostPaymentSplit}
                     onDone={handleBackToHome}
                     onNewPayment={handleStartScan}
                     onOpenHistory={() => setIsHistoryOpen(true)}

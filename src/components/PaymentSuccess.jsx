@@ -14,7 +14,8 @@ import {
   Hash, 
   ArrowRight,
   Receipt,
-  FileText
+  FileText,
+  Users
 } from 'lucide-react';
 import { formatINR, DEMO_USER } from '../utils/mockData';
 import { formatTxnDateTime } from '../utils/transactionModel';
@@ -25,10 +26,14 @@ export default function PaymentSuccess({
   onDone, 
   onNewPayment,
   onOpenHistory,
+  onCreateSplit,
   payerProfile = DEMO_USER
 }) {
   const [copiedField, setCopiedField] = useState(null);
-  const [showReceiptDetails, setShowReceiptDetails] = useState(true);
+  const [showSplitPanel, setShowSplitPanel] = useState(false);
+  const [splitCount, setSplitCount] = useState(2);
+  const [splitNames, setSplitNames] = useState('');
+  const [splitSaved, setSplitSaved] = useState(false);
 
   useEffect(() => {
     // Play audio chime on mount
@@ -148,24 +153,128 @@ export default function PaymentSuccess({
         </div>
       </div>
 
+      {/* Inline Post-Payment Split Panel */}
+      {showSplitPanel && (
+        <div className="oled-receipt-card" style={{ gap: '0.65rem' }}>
+          <div className="oled-receipt-head">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Users size={14} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+              <span>Split This Expense</span>
+            </span>
+            <strong style={{ color: '#4ade80', fontSize: '0.82rem' }}>
+              ₹{formatINR(Math.round((Number(transaction.amount || 0) / splitCount) * 100) / 100)} / person
+            </strong>
+          </div>
+
+          <div className="oled-chips-row" style={{ justifyContent: 'flex-start' }}>
+            {[2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                className="oled-amount-chip"
+                style={{
+                  background: splitCount === n ? 'var(--persona-accent, #7c3aed)' : '#0c0c0e',
+                  borderColor: splitCount === n ? 'var(--persona-accent, #7c3aed)' : '#27272d',
+                  color: splitCount === n ? '#ffffff' : '#a1a1aa'
+                }}
+                onClick={() => {
+                  soundFx.playKeypadClick();
+                  setSplitCount(n);
+                  setSplitSaved(false);
+                }}
+              >
+                {n} people
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            className="oled-text-input"
+            style={{ padding: '0.52rem 0.72rem', fontSize: '0.78rem' }}
+            placeholder="Names (optional, e.g. Rohan, Priya)"
+            value={splitNames}
+            onChange={(e) => {
+              setSplitNames(e.target.value);
+              setSplitSaved(false);
+            }}
+          />
+
+          <button
+            type="button"
+            className="oled-primary-cta"
+            style={{ padding: '0.7rem 0.9rem', fontSize: '0.82rem' }}
+            onClick={() => {
+              const perPerson = Math.round((Number(transaction.amount || 0) / splitCount) * 100) / 100;
+              const participants = splitNames
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const shareText = `Split ₹${formatINR(transaction.amount)} paid to ${transaction.merchant.name} across ${splitCount} people: ₹${formatINR(perPerson)} each.`;
+              if (typeof navigator !== 'undefined' && navigator.share) {
+                navigator.share({ title: 'FinOS Expense Split', text: shareText }).catch(() => {});
+              } else {
+                navigator.clipboard?.writeText(shareText);
+              }
+              onCreateSplit?.({
+                transaction,
+                splitCount,
+                participants,
+                perPersonAmount: perPerson
+              });
+              setSplitSaved(true);
+            }}
+          >
+            <Share2 size={15} />
+            <span>{splitSaved ? 'Split Recorded & Copied' : `Split ₹${formatINR(Math.round((Number(transaction.amount || 0) / splitCount) * 100) / 100)} Each`}</span>
+          </button>
+        </div>
+      )}
+
       <div className="oled-success-actions">
         <button id="done-btn" type="button" className="oled-primary-cta" onClick={onDone}>
           <span>Done</span>
         </button>
 
-        <div className="success-secondary-actions">
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '0.45rem'
+          }}
+        >
+          <button
+            id="split-expense-btn"
+            type="button"
+            className="oled-secondary-cta"
+            style={{ padding: '0.72rem 0.4rem', fontSize: '0.76rem' }}
+            onClick={() => {
+              soundFx.playKeypadClick();
+              setShowSplitPanel((prev) => !prev);
+            }}
+          >
+            <Users size={14} />
+            <span>Split</span>
+          </button>
+
           <button
             id="make-another-payment-btn"
             type="button"
             className="oled-secondary-cta"
+            style={{ padding: '0.72rem 0.4rem', fontSize: '0.76rem' }}
             onClick={onNewPayment}
           >
-            <RotateCcw size={15} />
+            <RotateCcw size={14} />
             <span>Pay Again</span>
           </button>
 
-          <button type="button" className="oled-secondary-cta" onClick={onOpenHistory}>
-            <FileText size={15} />
+          <button
+            type="button"
+            className="oled-secondary-cta"
+            style={{ padding: '0.72rem 0.4rem', fontSize: '0.76rem' }}
+            onClick={onOpenHistory}
+          >
+            <FileText size={14} />
             <span>History</span>
           </button>
         </div>
