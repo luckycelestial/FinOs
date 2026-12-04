@@ -15,7 +15,7 @@ export default function DemoDisclaimerBadge({ compact = false, variant = 'warnin
     <div className={`demo-disclaimer-card ${variant}`}>
       <div className="demo-disclaimer-header">
         <AlertTriangle size={16} className="disclaimer-icon" />
-        <span className="disclaimer-title">DEMO PAYMENT SIMULATION</span>
+        <span className="disclaimer-title">DEMO PAYMENT</span>
       </div>
       <p className="demo-disclaimer-text">
         This is an educational mock demonstration. <strong>No real money is transferred</strong> and no bank/UPI gateway is contacted.

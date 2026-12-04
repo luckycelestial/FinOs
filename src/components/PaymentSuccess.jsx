@@ -23,7 +23,8 @@ export default function PaymentSuccess({
   transaction, 
   onDone, 
   onNewPayment,
-  onOpenHistory 
+  onOpenHistory,
+  payerProfile = DEMO_USER
 }) {
   const [copiedField, setCopiedField] = useState(null);
   const [showReceiptDetails, setShowReceiptDetails] = useState(true);
@@ -131,7 +132,7 @@ export default function PaymentSuccess({
 
             <div className="receipt-row">
               <span className="detail-label">Debited From</span>
-              <span className="detail-value">{DEMO_USER.bankName} ({DEMO_USER.accountNumberMasked})</span>
+              <span className="detail-value">{payerProfile.bankName} ({payerProfile.accountNumberMasked})</span>
             </div>
 
             <div className="receipt-row">

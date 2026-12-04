@@ -85,14 +85,14 @@ export default function ProcessingPage({ paymentData, onComplete }) {
                 <div className="pending-dot"></div>
               )}
             </div>
-            <span className="step-label">Generating Simulated UTR & Receipt...</span>
+            <span className="step-label">Generating UTR & Receipt...</span>
           </div>
         </div>
 
         {/* Educational Safe Guarantee Card */}
         <div className="processing-safety-note">
           <Lock size={14} />
-          <span>Local client-side simulation only. No network banking calls made.</span>
+          <span>Local client-side demo only. No network banking calls made.</span>
         </div>
       </div>
     </div>

@@ -1,0 +1,683 @@
+import React from 'react';
+import {
+  ArrowUpRight,
+  Check,
+  X,
+  Plus,
+  Send,
+  AlertTriangle,
+  CheckCircle2
+} from 'lucide-react';
+import { formatINR } from '../utils/mockData';
+import { PersonaIcon } from '../utils/iconMap';
+
+export default function DynamicPersonaModules({
+  personaConfig,
+  modules,
+  balance,
+  transactions,
+  moduleState,
+  highlightedModuleId,
+  onTriggerPayment,
+  onBoostGoal,
+  onResolveApproval,
+  onRequestApproval,
+  onCollectInvoice
+}) {
+  // Compute dynamic spending from simulated debit transactions in current session
+  const sessionDebits = transactions
+    .filter((t) => t.type !== 'credit' && !t.idSeeded)
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+  const renderModuleContent = (mod) => {
+    const { type, data } = mod;
+
+    switch (type) {
+      case 'spending_limit': {
+        const spent = Math.min(data.limit, data.baseSpent + sessionDebits);
+        const pct = Math.min(100, Math.round((spent / data.limit) * 100));
+        const remaining = Math.max(0, data.limit - spent);
+        return (
+          <div>
+            <div className="finos-row-between">
+              <span className="finos-item-meta">
+                Spent ₹{formatINR(spent)} of ₹{formatINR(data.limit)}
+              </span>
+              <span className="finos-item-amount">₹{formatINR(remaining)} left</span>
+            </div>
+            <div className="finos-progress-track">
+              <div
+                className={`finos-progress-fill ${pct > 85 ? 'danger' : pct > 65 ? 'warn' : ''}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <div className="finos-row-between" style={{ marginTop: '0.35rem' }}>
+              <span className="finos-item-meta">
+                Purchases above ₹{data.approvalThreshold} trigger Parental Approval
+              </span>
+              <span className="finos-status-tag approved">{pct}% used</span>
+            </div>
+          </div>
+        );
+      }
+
+      case 'savings_goals': {
+        const boosts = moduleState.goalBoosts || {};
+        return (
+          <div className="finos-sub-list">
+            {data.goals.map((goal) => {
+              const saved = Math.min(goal.target, goal.saved + (boosts[goal.id] || 0));
+              const pct = Math.min(100, Math.round((saved / goal.target) * 100));
+              const isComplete = saved >= goal.target;
+              return (
+                <div key={goal.id} className="finos-sub-item">
+                  <div className="finos-row-between">
+                    <div>
+                      <div className="finos-item-title">{goal.title}</div>
+                      <div className="finos-item-meta">
+                        ₹{formatINR(saved)} / ₹{formatINR(goal.target)} ({pct}%)
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      disabled={isComplete || balance < goal.boostAmount}
+                      onClick={() => onBoostGoal(goal)}
+                    >
+                      <Plus size={12} />
+                      <span>{isComplete ? 'Reached' : `Boost ₹${goal.boostAmount}`}</span>
+                    </button>
+                  </div>
+                  <div className="finos-progress-track">
+                    <div className="finos-progress-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      case 'parental_approvals': {
+        const statuses = moduleState.approvalStatuses || {};
+        const extraReqs = moduleState.teenExtraRequests || [];
+        const allReqs = [...extraReqs, ...data.requests];
+
+        return (
+          <div className="finos-sub-list">
+            {allReqs.map((req) => {
+              const status = statuses[req.id] || req.status;
+              return (
+                <div key={req.id} className="finos-sub-item finos-row-between">
+                  <div>
+                    <div className="finos-item-title">{req.item}</div>
+                    <div className="finos-item-meta">
+                      {req.merchant} • ₹{formatINR(req.amount)} • {req.requestedAt}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span className={`finos-status-tag ${status}`}>{status}</span>
+                    {status === 'approved' && (
+                      <button
+                        type="button"
+                        className="finos-action-pill"
+                        onClick={() =>
+                          onTriggerPayment({
+                            id: req.id,
+                            name: req.merchant,
+                            upiId: 'hobbydemo@mock',
+                            category: 'Approved Purchase',
+                            amount: req.amount,
+                            note: req.item,
+                            initial: req.merchant.charAt(0)
+                          })
+                        }
+                      >
+                        <span>Pay</span>
+                        <ArrowUpRight size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              className="finos-action-pill"
+              style={{ alignSelf: 'flex-start', marginTop: '0.2rem' }}
+              onClick={() => onRequestApproval('Headset Stand & Cable', 580)}
+            >
+              <Send size={12} />
+              <span>Request Approval for ₹580 Item</span>
+            </button>
+          </div>
+        );
+      }
+
+      case 'split_bills': {
+        const settledMap = moduleState.settledSplits || {};
+        return (
+          <div className="finos-sub-list">
+            {data.splits.map((split) => {
+              const isSettled = Boolean(settledMap[split.id]);
+              return (
+                <div key={split.id} className="finos-sub-item finos-row-between">
+                  <div>
+                    <div className="finos-item-title">{split.title}</div>
+                    <div className="finos-item-meta">
+                      {split.withWhom} • Total ₹{split.totalBill}
+                    </div>
+                  </div>
+                  {isSettled ? (
+                    <span className="finos-status-tag settled">Settled</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() =>
+                        onTriggerPayment({
+                          id: split.id,
+                          name: split.title,
+                          upiId: split.upiId,
+                          category: 'Bill Split Settlement',
+                          amount: split.yourShare,
+                          note: `Split share: ${split.title}`,
+                          initial: split.title.charAt(0),
+                          splitId: split.id
+                        })
+                      }
+                    >
+                      <span>Pay ₹{split.yourShare}</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      case 'budget_tracker': {
+        const foodDebits = transactions
+          .filter((t) => t.type !== 'credit' && !t.idSeeded && /food|canteen|cafeteria|catering/i.test(`${t.category || ''} ${t.merchant?.name || ''}`))
+          .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+        const spent = data.baseSpent + foodDebits;
+        const pct = Math.min(100, Math.round((spent / data.budget) * 100));
+        const left = Math.max(0, data.budget - spent);
+
+        return (
+          <div>
+            <div className="finos-row-between">
+              <span className="finos-item-meta">
+                Spent ₹{formatINR(spent)} of ₹{formatINR(data.budget)}
+              </span>
+              <span className="finos-item-amount">₹{formatINR(left)} left</span>
+            </div>
+            <div className="finos-progress-track">
+              <div
+                className={`finos-progress-fill ${pct > 85 ? 'danger' : pct > 70 ? 'warn' : ''}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <div className="finos-item-meta">
+              Dining & canteen tracking updates automatically after food payments.
+            </div>
+          </div>
+        );
+      }
+
+      case 'travel_pass': {
+        const pct = Math.min(100, Math.round((data.travelSpent / data.monthlyTravelCap) * 100));
+        return (
+          <div className="finos-sub-list">
+            <div className="finos-sub-item finos-row-between">
+              <div>
+                <div className="finos-item-title">City Metro Smart Card</div>
+                <div className="finos-item-meta">
+                  ₹{data.travelSpent} / ₹{data.monthlyTravelCap} monthly commute cap
+                </div>
+              </div>
+              <button
+                type="button"
+                className="finos-action-pill"
+                onClick={() =>
+                  onTriggerPayment({
+                    id: 'metro_topup',
+                    name: 'City Metro Smart Pass',
+                    upiId: 'metrotransit@mock',
+                    category: 'Campus Travel',
+                    amount: 200,
+                    note: 'Metro pass top-up',
+                    initial: 'M'
+                  })
+                }
+              >
+                <span>Top up ₹200</span>
+                <ArrowUpRight size={12} />
+              </button>
+            </div>
+            <div className="finos-progress-track">
+              <div className="finos-progress-fill" style={{ width: `${pct}%` }} />
+            </div>
+            <div className="finos-item-meta">{data.pocketMoneyGoal}</div>
+          </div>
+        );
+      }
+
+      case 'salary_cashflow': {
+        return (
+          <div className="finos-sub-list">
+            <div className="finos-row-between" style={{ marginBottom: '0.25rem' }}>
+              <span className="finos-item-meta">Monthly Salary Credited</span>
+              <span className="finos-item-amount">₹{formatINR(data.monthlySalary)}</span>
+            </div>
+            <div style={{ display: 'flex', height: 10, borderRadius: 999, overflow: 'hidden', gap: 2 }}>
+              {data.allocations.map((alloc) => (
+                <div
+                  key={alloc.label}
+                  style={{
+                    width: `${Math.round((alloc.amount / data.monthlySalary) * 100)}%`,
+                    background: alloc.color
+                  }}
+                  title={`${alloc.label}: ₹${formatINR(alloc.amount)}`}
+                />
+              ))}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', marginTop: '0.2rem' }}>
+              {data.allocations.map((alloc) => (
+                <span key={alloc.label} className="finos-item-meta" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: alloc.color }} />
+                  {alloc.label}: ₹{formatINR(alloc.amount)}
+                </span>
+              ))}
+            </div>
+            <div className="finos-sub-item finos-row-between" style={{ marginTop: '0.25rem' }}>
+              <div>
+                <div className="finos-item-title">Apartment Rent</div>
+                <div className="finos-item-meta">Skyline Residency • Due 5th</div>
+              </div>
+              <button
+                type="button"
+                className="finos-action-pill"
+                onClick={() =>
+                  onTriggerPayment({
+                    id: 'pro_rent',
+                    name: 'Skyline Residency Rent',
+                    upiId: data.rentUpi,
+                    category: 'Monthly Rent',
+                    amount: data.rentAmount,
+                    note: 'Monthly apartment rent',
+                    initial: 'S'
+                  })
+                }
+              >
+                <span>Pay ₹{formatINR(data.rentAmount)}</span>
+                <ArrowUpRight size={12} />
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      case 'investments': {
+        return (
+          <div className="finos-sub-list">
+            <div className="finos-row-between">
+              <span className="finos-item-meta">Portfolio Value</span>
+              <span className="finos-status-tag approved">{data.gainPercent} XIRR</span>
+            </div>
+            {data.funds.map((fund) => (
+              <div key={fund.id} className="finos-sub-item finos-row-between">
+                <div>
+                  <div className="finos-item-title">{fund.name}</div>
+                  <div className="finos-item-meta">
+                    Value ₹{formatINR(fund.value)} • SIP ₹{formatINR(fund.monthlySip)}/mo ({fund.returnPct})
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="finos-action-pill"
+                  onClick={() =>
+                    onTriggerPayment({
+                      id: fund.id,
+                      name: fund.name,
+                      upiId: fund.upiId,
+                      category: 'SIP Investment',
+                      amount: 2500,
+                      note: `Extra SIP top-up: ${fund.name}`,
+                      initial: fund.name.charAt(0)
+                    })
+                  }
+                >
+                  <span>+₹2,500</span>
+                  <ArrowUpRight size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      case 'emis_subscriptions': {
+        return (
+          <div className="finos-sub-list">
+            {data.emis.map((emi) => (
+              <div key={emi.id} className="finos-sub-item finos-row-between">
+                <div>
+                  <div className="finos-item-title">{emi.title}</div>
+                  <div className="finos-item-meta" style={{ color: '#fbbf24' }}>
+                    {emi.dueIn} • ₹{formatINR(emi.amount)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="finos-action-pill"
+                  onClick={() =>
+                    onTriggerPayment({
+                      id: emi.id,
+                      name: emi.title,
+                      upiId: emi.upiId,
+                      category: 'EMI Repayment',
+                      amount: emi.amount,
+                      note: emi.title,
+                      initial: 'E'
+                    })
+                  }
+                >
+                  <span>Pay EMI</span>
+                  <ArrowUpRight size={12} />
+                </button>
+              </div>
+            ))}
+            <div className="finos-row-between" style={{ marginTop: '0.2rem' }}>
+              <span className="finos-item-meta">Active Subscriptions ({data.subscriptions.length})</span>
+              <span className="finos-item-meta">
+                ₹{formatINR(data.subscriptions.reduce((s, x) => s + x.amount, 0))}/mo
+              </span>
+            </div>
+            {data.subscriptions.map((sub) => (
+              <div key={sub.id} className="finos-sub-item finos-row-between">
+                <div>
+                  <div className="finos-item-title">{sub.name}</div>
+                  <div className="finos-item-meta">{sub.cycle} recurring</div>
+                </div>
+                <span className="finos-item-amount">₹{sub.amount}</span>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      case 'child_approvals': {
+        const statuses = moduleState.approvalStatuses || {};
+        return (
+          <div className="finos-sub-list">
+            {data.requests.map((req) => {
+              const status = statuses[req.id] || req.status;
+              return (
+                <div key={req.id} className="finos-sub-item">
+                  <div className="finos-row-between">
+                    <div>
+                      <div className="finos-item-title">
+                        {req.childName}: {req.item}
+                      </div>
+                      <div className="finos-item-meta">
+                        {req.merchant} • ₹{formatINR(req.amount)} • {req.requestedAt}
+                      </div>
+                    </div>
+                    {status !== 'pending' && (
+                      <span className={`finos-status-tag ${status}`}>{status}</span>
+                    )}
+                  </div>
+                  {status === 'pending' && (
+                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.55rem' }}>
+                      <button
+                        type="button"
+                        className="finos-action-pill approve"
+                        onClick={() => onResolveApproval(req, 'approved')}
+                      >
+                        <Check size={12} />
+                        <span>Approve</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="finos-action-pill decline"
+                        onClick={() => onResolveApproval(req, 'declined')}
+                      >
+                        <X size={12} />
+                        <span>Decline</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      case 'household_bills': {
+        return (
+          <div className="finos-sub-list">
+            {data.bills.map((bill) => (
+              <div key={bill.id} className="finos-sub-item finos-row-between">
+                <div>
+                  <div className="finos-item-title">{bill.title}</div>
+                  <div className="finos-item-meta">{bill.due}</div>
+                </div>
+                <button
+                  type="button"
+                  className="finos-action-pill"
+                  onClick={() =>
+                    onTriggerPayment({
+                      id: bill.id,
+                      name: bill.title,
+                      upiId: bill.upiId,
+                      category: 'Household Utility',
+                      amount: bill.amount,
+                      note: `Bill payment: ${bill.title}`,
+                      initial: bill.title.charAt(0)
+                    })
+                  }
+                >
+                  <span>Pay ₹{formatINR(bill.amount)}</span>
+                  <ArrowUpRight size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      case 'family_budget': {
+        return (
+          <div className="finos-sub-list">
+            {data.buckets.map((bucket) => {
+              const pct = Math.min(100, Math.round((bucket.spent / bucket.limit) * 100));
+              return (
+                <div key={bucket.label} className="finos-sub-item">
+                  <div className="finos-row-between">
+                    <span className="finos-item-title">{bucket.label}</span>
+                    <span className="finos-item-meta">
+                      ₹{formatINR(bucket.spent)} / ₹{formatINR(bucket.limit)}
+                    </span>
+                  </div>
+                  <div className="finos-progress-track">
+                    <div className="finos-progress-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                  {bucket.upiId && (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      style={{ marginTop: '0.25rem' }}
+                      onClick={() =>
+                        onTriggerPayment({
+                          id: 'child_allowance_topup',
+                          name: 'Aarav Teen Allowance',
+                          upiId: bucket.upiId,
+                          category: 'Child Allowance',
+                          amount: bucket.topupAmount,
+                          note: 'Weekly allowance transfer',
+                          initial: 'A'
+                        })
+                      }
+                    >
+                      <span>Send ₹{bucket.topupAmount} Allowance</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      case 'cash_flow_prediction': {
+        const maxVal = Math.max(
+          ...data.forecastBars.flatMap((b) => [b.inflow, b.outflow]),
+          1
+        );
+        return (
+          <div className="finos-sub-list">
+            <div className="finos-row-between">
+              <span className="finos-item-meta" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: '#10b981' }} /> Inflow
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: '#f59e0b', marginLeft: 6 }} /> Outflow
+              </span>
+              <span className="finos-status-tag pending">
+                <AlertTriangle size={10} style={{ marginRight: 3, verticalAlign: 'middle' }} />
+                Thu Dip Risk
+              </span>
+            </div>
+
+            <div className="finos-cashflow-bars">
+              {data.forecastBars.map((bar) => (
+                <div key={bar.day} className="cashflow-col">
+                  <div className="cashflow-bar-pair">
+                    <div
+                      className="cf-bar inflow"
+                      style={{ height: `${Math.max(12, Math.round((bar.inflow / maxVal) * 70))}px` }}
+                      title={`Inflow: ₹${formatINR(bar.inflow)}`}
+                    />
+                    <div
+                      className={`cf-bar outflow ${bar.risk ? 'risk' : ''}`}
+                      style={{ height: `${Math.max(12, Math.round((bar.outflow / maxVal) * 70))}px` }}
+                      title={`Outflow: ₹${formatINR(bar.outflow)}`}
+                    />
+                  </div>
+                  <span className={`cf-day-label ${bar.risk ? 'risk' : ''}`}>{bar.day}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="finos-row-between" style={{ paddingTop: '0.25rem' }}>
+              <span className="finos-item-meta">Receivables: ₹{formatINR(data.pendingReceivables)}</span>
+              <span className="finos-item-meta">Outflows: ₹{formatINR(data.upcomingOutflows)}</span>
+            </div>
+          </div>
+        );
+      }
+
+      case 'invoices_pending': {
+        const collectedMap = moduleState.collectedInvoices || {};
+        return (
+          <div className="finos-sub-list">
+            {data.invoices.map((inv) => {
+              const isCollected = Boolean(collectedMap[inv.id]);
+              return (
+                <div key={inv.id} className="finos-sub-item finos-row-between">
+                  <div>
+                    <div className="finos-item-title">
+                      {inv.id} • {inv.client}
+                    </div>
+                    <div className="finos-item-meta">
+                      ₹{formatINR(inv.amount)} • {isCollected ? 'Collected' : inv.status}
+                    </div>
+                  </div>
+                  {isCollected ? (
+                    <span className="finos-status-tag settled">
+                      <CheckCircle2 size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
+                      Paid
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() => onCollectInvoice(inv)}
+                    >
+                      <span>Collect</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      case 'inventory_expenses': {
+        return (
+          <div className="finos-sub-list">
+            {data.expenses.map((exp) => (
+              <div key={exp.id} className="finos-sub-item finos-row-between">
+                <div>
+                  <div className="finos-item-title">{exp.vendor}</div>
+                  <div className="finos-item-meta">{exp.item}</div>
+                </div>
+                <button
+                  type="button"
+                  className="finos-action-pill"
+                  onClick={() =>
+                    onTriggerPayment({
+                      id: exp.id,
+                      name: exp.vendor,
+                      upiId: exp.upiId,
+                      category: 'Inventory Expense',
+                      amount: exp.amount,
+                      note: exp.item,
+                      initial: exp.vendor.charAt(0)
+                    })
+                  }
+                >
+                  <span>Pay ₹{formatINR(exp.amount)}</span>
+                  <ArrowUpRight size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="finos-modules-stack">
+      {modules.map((mod) => (
+        <section
+          key={mod.id}
+          id={`finos-module-${mod.id}`}
+          className={`finos-module-card ${highlightedModuleId === mod.id ? 'highlighted' : ''}`}
+        >
+          <div className="finos-module-header">
+            <div className="finos-module-title-wrap">
+              <div className="finos-module-icon">
+                <PersonaIcon name={mod.icon} size={16} />
+              </div>
+              <div>
+                <h3 className="finos-module-title">{mod.title}</h3>
+                <p className="finos-module-subtitle">{mod.subtitle}</p>
+              </div>
+            </div>
+          </div>
+
+          {renderModuleContent(mod)}
+        </section>
+      ))}
+    </div>
+  );
+}

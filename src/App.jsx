@@ -1,6 +1,7 @@
 import React from 'react';
 import MockPayment from './components/MockPayment';
 import './mockPayment.css';
+import './finos.css';
 
 function App() {
   return (

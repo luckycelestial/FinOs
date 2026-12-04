@@ -11,14 +11,15 @@ import {
   Building2,
   Sparkles
 } from 'lucide-react';
-import { DEMO_PIN, formatINR } from '../utils/mockData';
+import { DEMO_PIN, DEMO_USER, formatINR } from '../utils/mockData';
 import { soundFx } from '../utils/audio';
 import DemoDisclaimerBadge from './DemoDisclaimerBadge';
 
 export default function PinPage({ 
   paymentData, 
   onBack, 
-  onSuccess 
+  onSuccess,
+  payerProfile = DEMO_USER
 }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -88,7 +89,7 @@ export default function PinPage({
     } else {
       // Incorrect PIN - Trigger shake and error
       soundFx.playErrorBeep();
-      setError('Incorrect demo PIN. Use 1234 for this simulation.');
+      setError('Incorrect demo PIN. Use 1234.');
       setIsShaking(true);
       setTimeout(() => {
         setIsShaking(false);
@@ -138,7 +139,7 @@ export default function PinPage({
         </div>
         <div className="pin-bank-indicator">
           <Building2 size={13} />
-          <span>State Mock Bank •••• 4321</span>
+          <span>{payerProfile.bankName} {payerProfile.accountNumberMasked}</span>
         </div>
       </div>
 

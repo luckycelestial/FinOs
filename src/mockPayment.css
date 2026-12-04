@@ -262,8 +262,8 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  background: rgba(245, 158, 11, 0.12);
-  border: 1px dashed rgba(245, 158, 11, 0.4);
+  background: #291e0b;
+  border: 1px solid #593e12;
   color: #fbbf24;
   padding: 0.4rem 0.6rem;
   border-radius: var(--radius-sm);
@@ -276,8 +276,8 @@ button {
 }
 
 .demo-disclaimer-card {
-  background: rgba(245, 158, 11, 0.1);
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: #291e0b;
+  border: 1px solid #593e12;
   padding: 0.8rem;
   border-radius: var(--radius-md);
   margin-bottom: 1rem;
@@ -400,8 +400,8 @@ button {
   font-size: 0.72rem;
   font-weight: 600;
   padding: 3px 8px;
-  border-radius: var(--radius-full);
-  background: rgba(59, 130, 246, 0.15);
+  border-radius: var(--radius-sm);
+  background: #172542;
   color: #60a5fa;
 }
 
@@ -1711,8 +1711,7 @@ button {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(6px);
+  background: #05070b;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1723,14 +1722,14 @@ button {
 .modal-sheet-container {
   width: 100%;
   max-width: 440px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: #10141d;
+  border: 1px solid #262e40;
   border-radius: var(--radius-lg);
   padding: 1.25rem;
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 20px 40px #000000;
   animation: popModal 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

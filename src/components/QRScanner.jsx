@@ -13,13 +13,20 @@ import {
   Cpu, 
   Award,
   ArrowRight,
+  ArrowLeft,
   Info
 } from 'lucide-react';
 import { DEMO_MERCHANTS } from '../utils/mockData';
 import { soundFx } from '../utils/audio';
 import DemoDisclaimerBadge from './DemoDisclaimerBadge';
 
-export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
+export default function QRScanner({
+  onSelectMerchant,
+  onQuickDemo,
+  merchants = DEMO_MERCHANTS,
+  onBack,
+  personaLabel
+}) {
   const [activeTab, setActiveTab] = useState('scan'); // 'scan', 'merchants', 'custom'
   const [isScanning, setIsScanning] = useState(true);
   const [customName, setCustomName] = useState('');
@@ -42,7 +49,7 @@ export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
         })
         .catch((err) => {
           console.warn('Camera access unavailable:', err);
-          setCameraError('Camera access not available or permission denied. Using high-fidelity scanner simulation.');
+          setCameraError('Camera access unavailable. Using demo scanner view.');
           setUseCamera(false);
         });
     } else {
@@ -102,8 +109,26 @@ export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
     }
   };
 
+  const featuredMerchant = merchants[0] || DEMO_MERCHANTS[0];
+
   return (
     <div className="scanner-container">
+      {onBack && (
+        <div className="page-header-nav" style={{ marginBottom: '0.25rem' }}>
+          <button type="button" className="back-btn" onClick={onBack} aria-label="Back to dashboard">
+            <ArrowLeft size={20} />
+          </button>
+          <div className="header-title-wrapper">
+            <span className="header-title">Scan &amp; Pay</span>
+            <span className="header-subtitle">{personaLabel ? `${personaLabel} Mode` : 'Mock UPI'}</span>
+          </div>
+          <div className="header-mock-tag">
+            <ShieldCheck size={12} />
+            <span>Demo</span>
+          </div>
+        </div>
+      )}
+
       {/* Top Demo Disclaimer */}
       <DemoDisclaimerBadge compact={true} />
 
@@ -188,8 +213,8 @@ export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
                     </svg>
                   </div>
                   <div className="qr-preview-badge">
-                    <span className="qr-label-name">Catering Events Demo</span>
-                    <span className="qr-label-upi">cateringdemo@mock</span>
+                    <span className="qr-label-name">{featuredMerchant.name}</span>
+                    <span className="qr-label-upi">{featuredMerchant.upiId}</span>
                   </div>
                 </div>
               </div>
@@ -215,10 +240,10 @@ export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
             <button 
               id="use-demo-qr-btn"
               className="btn btn-primary btn-glow"
-              onClick={onQuickDemo}
+              onClick={() => (onQuickDemo ? onQuickDemo(featuredMerchant) : handleScanPreset(featuredMerchant))}
             >
               <Sparkles size={18} />
-              <span>Use Demo QR (Catering Events)</span>
+              <span>Use Demo QR ({featuredMerchant.name})</span>
             </button>
 
             <div className="action-row">
@@ -232,10 +257,10 @@ export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
 
               <button 
                 className="btn btn-secondary"
-                onClick={() => handleScanPreset(DEMO_MERCHANTS[0])}
+                onClick={() => handleScanPreset(featuredMerchant)}
               >
                 <Zap size={16} />
-                <span>Simulate Scan</span>
+                <span>Quick Scan</span>
               </button>
             </div>
           </div>
@@ -246,11 +271,11 @@ export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
         <div className="preset-merchants-list">
           <div className="section-header">
             <h3>Select a Demo Merchant</h3>
-            <p>Click any simulated recipient to start demo payment</p>
+            <p>Click any recipient to start demo payment</p>
           </div>
 
           <div className="merchants-grid">
-            {DEMO_MERCHANTS.map((merchant) => (
+            {merchants.map((merchant) => (
               <div 
                 key={merchant.id}
                 className="merchant-card"
@@ -287,7 +312,7 @@ export default function QRScanner({ onSelectMerchant, onQuickDemo }) {
         <div className="custom-qr-wrapper">
           <div className="section-header">
             <h3>Create Custom Mock QR</h3>
-            <p>Enter any receiver name and demo UPI handle to simulate</p>
+            <p>Enter any receiver name and demo UPI handle</p>
           </div>
 
           <form onSubmit={handleCustomSubmit} className="custom-merchant-form">

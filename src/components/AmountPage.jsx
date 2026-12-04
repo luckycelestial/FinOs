@@ -18,7 +18,8 @@ export default function AmountPage({
   merchant, 
   onBack, 
   onProceed, 
-  userBalance 
+  userBalance,
+  payerProfile = DEMO_USER
 }) {
   const [amount, setAmount] = useState(merchant?.defaultAmount ? merchant.defaultAmount.toString() : '500');
   const [note, setNote] = useState(merchant?.note || '');
@@ -69,7 +70,7 @@ export default function AmountPage({
     }
 
     if (numAmount > 100000) {
-      setError('Maximum demo payment limit is ₹1,00,000 for this simulation');
+      setError('Maximum demo payment limit is ₹1,00,000');
       soundFx.playErrorBeep();
       return;
     }
@@ -193,8 +194,8 @@ export default function AmountPage({
           </div>
           <div className="bank-info">
             <div className="bank-name-row">
-              <span className="bank-name">{DEMO_USER.bankName}</span>
-              <span className="account-masked">{DEMO_USER.accountNumberMasked}</span>
+              <span className="bank-name">{payerProfile.bankName}</span>
+              <span className="account-masked">{payerProfile.accountNumberMasked}</span>
             </div>
             <span className="demo-balance-text">
               Demo Balance: <strong>₹{formatINR(userBalance)}</strong>
