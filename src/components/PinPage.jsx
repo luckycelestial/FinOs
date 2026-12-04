@@ -106,97 +106,88 @@ export default function PinPage({
   ];
 
   return (
-    <div className="pin-page-container">
-      {/* Top Navigation */}
-      <div className="page-header-nav">
-        <button className="back-btn" onClick={onBack} aria-label="Cancel and go back">
+    <div className="pin-page-container oled-flow-screen">
+      {/* Clean Top Bar */}
+      <div className="oled-flow-header">
+        <button type="button" className="oled-back-btn" onClick={onBack} aria-label="Cancel and go back">
           <ArrowLeft size={20} />
         </button>
-        <div className="header-title-wrapper">
-          <span className="header-title">Enter Demo UPI PIN</span>
-          <span className="header-subtitle">Step 3 of 4</span>
+        <div className="oled-header-text">
+          <span className="oled-header-title">Enter UPI PIN</span>
+          <span className="oled-header-sub">
+            {payerProfile.bankName} {payerProfile.accountNumberMasked}
+          </span>
         </div>
-        <div className="header-security-badge">
-          <ShieldCheck size={14} />
-          <span>Demo UPI</span>
-        </div>
+        <button
+          type="button"
+          className="finos-icon-circle-btn"
+          onClick={() => setShowPin((p) => !p)}
+          aria-label="Toggle PIN visibility"
+        >
+          {showPin ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
       </div>
 
-      {/* Top Disclaimer Badge */}
-      <DemoDisclaimerBadge compact={true} />
-
-      {/* Payment Summary Header */}
-      <div className="pin-summary-card">
-        <div className="pin-summary-row">
-          <div className="pin-summary-receiver">
-            <span className="paying-to-label">Paying to</span>
-            <strong className="paying-to-name">{paymentData.merchant.name}</strong>
-          </div>
-          <div className="pin-summary-amount">
-            <span className="amount-label">Amount</span>
-            <strong className="amount-val">₹{formatINR(paymentData.amount)}</strong>
-          </div>
+      {/* Compact Receiver & Amount Strip */}
+      <div className="oled-pin-summary">
+        <div>
+          <span className="oled-header-sub">Paying to</span>
+          <strong style={{ display: 'block', fontSize: '0.88rem', color: '#ffffff' }}>
+            {paymentData.merchant.name}
+          </strong>
         </div>
-        <div className="pin-bank-indicator">
-          <Building2 size={13} />
-          <span>{payerProfile.bankName} {payerProfile.accountNumberMasked}</span>
-        </div>
+        <strong style={{ fontSize: '1.15rem', color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+          ₹{formatINR(paymentData.amount)}
+        </strong>
       </div>
 
       {/* PIN Entry Display Area */}
       <div className={`pin-display-wrapper ${isShaking ? 'shake-animation' : ''}`}>
         <div className="pin-prompt-row">
-          <Lock size={16} className="lock-icon" />
-          <h3 className="pin-prompt-title">ENTER 4-DIGIT DEMO UPI PIN</h3>
+          <Lock size={14} style={{ color: '#a1a1aa' }} />
+          <h3 className="pin-prompt-title">ENTER 4-DIGIT UPI PIN</h3>
         </div>
 
-        {/* 4 Masked PIN Indicator Circles/Boxes */}
         <div className="pin-dots-row">
           {[0, 1, 2, 3].map((index) => {
             const hasDigit = index < pin.length;
             const isCurrent = index === pin.length;
             return (
-              <div 
-                key={index} 
-                className={`pin-dot-box ${hasDigit ? 'filled' : ''} ${isCurrent ? 'active-focus' : ''}`}
+              <div
+                key={index}
+                className={`oled-pin-slot ${hasDigit ? 'filled' : ''} ${isCurrent ? 'active' : ''}`}
               >
                 {hasDigit ? (
                   showPin ? (
                     <span className="pin-revealed-digit">{pin[index]}</span>
                   ) : (
-                    <div className="pin-bullet-dot"></div>
+                    <div className="pin-bullet-dot" />
                   )
                 ) : (
-                  <div className="pin-empty-dash"></div>
+                  <div className="pin-empty-dash" />
                 )}
               </div>
             );
           })}
         </div>
 
-        {/* Error message */}
         {error && (
-          <div className="pin-error-toast">
-            <AlertCircle size={15} />
+          <div className="oled-inline-error" style={{ justifyContent: 'center' }}>
+            <AlertCircle size={14} />
             <span>{error}</span>
           </div>
         )}
 
-        {/* Demo PIN Helper Chip */}
-        <div className="demo-pin-hint-container">
-          <button 
-            type="button" 
-            className="demo-pin-hint-pill"
-            onClick={handleAutoFillDemoPin}
-          >
-            <Sparkles size={14} />
-            <span>Demo PIN is <strong>1234</strong> (Tap to fill & pay)</span>
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.35rem' }}>
+          <button type="button" className="finos-mini-cap-btn" onClick={handleAutoFillDemoPin}>
+            <Sparkles size={12} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+            <span>Use Demo PIN 1234</span>
           </button>
         </div>
       </div>
 
-      {/* On-Screen Numeric Keypad UI */}
-      <div className="numeric-keypad-container">
+      {/* Clean OLED Numeric Keypad */}
+      <div className="oled-keypad">
         {keypadNumbers.map((row, rowIndex) => (
           <div key={rowIndex} className="keypad-row">
             {row.map((key) => {
@@ -205,40 +196,38 @@ export default function PinPage({
                   <button
                     key="clear"
                     type="button"
-                    className="keypad-key key-function"
+                    className="oled-key key-fn"
                     onClick={handleClear}
                     disabled={pin.length === 0}
                     aria-label="Clear PIN"
                   >
-                    <span>CLEAR</span>
+                    CLEAR
                   </button>
                 );
               }
-
               if (key === 'backspace') {
                 return (
                   <button
                     key="backspace"
                     type="button"
-                    className="keypad-key key-function"
+                    className="oled-key key-fn"
                     onClick={handleBackspace}
                     disabled={pin.length === 0}
                     aria-label="Backspace"
                   >
-                    <Delete size={22} />
+                    <Delete size={20} />
                   </button>
                 );
               }
-
               return (
                 <button
                   key={key}
                   type="button"
-                  className="keypad-key key-digit"
+                  className="oled-key"
                   onClick={() => handleDigitPress(key)}
                   aria-label={`Digit ${key}`}
                 >
-                  <span className="digit-label">{key}</span>
+                  {key}
                 </button>
               );
             })}

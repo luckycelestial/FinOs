@@ -17,6 +17,9 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().optional().default(''),
+  NEO4J_URI: z.string().optional().default(''),
+  NEO4J_USER: z.string().optional().default('neo4j'),
+  NEO4J_PASSWORD: z.string().optional().default(''),
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174'),

@@ -92,6 +92,53 @@ export class PostgresFinosRepository extends ProfileRepository {
     const countRes = await this.pool.query('SELECT COUNT(*)::int AS cnt FROM finos_profiles');
     if (countRes.rows[0].cnt === 0) {
       await this.seedFromDemo();
+      return;
+    }
+
+    // Ensure newly added persona seeds (ramesh, ashok, vikram, velraj) exist without overwriting existing rows
+    const seed = new InMemoryDemoRepository();
+    for (const p of Object.values(seed.profiles)) {
+      const exists = await this.pool.query(
+        'SELECT 1 FROM finos_profiles WHERE profile_id = $1',
+        [p.profileId]
+      );
+      if (exists.rowCount === 0) {
+        await this.pool.query(
+          `INSERT INTO finos_profiles
+            (profile_id, display_name, subtitle, identity, permissions, intent, balance_paise, modules, family_members, last_ranked_order)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (profile_id) DO NOTHING`,
+          [
+            p.profileId,
+            p.displayName,
+            p.subtitle,
+            JSON.stringify(p.identity),
+            JSON.stringify(p.permissions),
+            JSON.stringify(p.intent),
+            p.financialSnapshot.balancePaise,
+            JSON.stringify(p.financialSnapshot.modules || {}),
+            JSON.stringify(p.familyMembers || []),
+            JSON.stringify([])
+          ]
+        );
+        for (const t of p.financialSnapshot.transactions || []) {
+          await this.pool.query(
+            `INSERT INTO finos_transactions
+              (txn_id, profile_id, entity_id, bank_account_id, bank_account_label, payment_source, type, amount_paise, currency, merchant, category, subcategory, note, timestamp, status, status_history, utr, payment_method, idempotency_key, original_txn_id, refunded_by_txn_id, ingestion_source, balance_applied, ambiguous, simulated)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+             ON CONFLICT (txn_id) DO NOTHING`,
+            [
+              t.txnId, p.profileId, t.entityId || 'personal', t.bankAccountId,
+              t.bankAccountLabel || '', t.paymentSource || 'finos', t.type, t.amountPaise,
+              t.currency || 'INR', JSON.stringify(t.merchant || {}), t.category || 'General',
+              t.subcategory || null, t.note || '', t.timestamp, t.status,
+              JSON.stringify(t.statusHistory || []), t.utr, t.paymentMethod || 'UPI',
+              t.idempotencyKey || null, t.originalTxnId || null, t.refundedByTxnId || null,
+              t.ingestionSource || 'demo_seed', Boolean(t.balanceApplied), Boolean(t.ambiguous),
+              Boolean(t.simulated !== false)
+            ]
+          );
+        }
+      }
     }
   }
 
@@ -303,6 +350,12 @@ export class PostgresFinosRepository extends ProfileRepository {
 
     if (typeof settings.occupation === 'string') {
       nextIdentity.occupation = settings.occupation;
+    }
+    if (settings.enabledSpaces && typeof settings.enabledSpaces === 'object') {
+      nextIdentity.enabledSpaces = {
+        ...(nextIdentity.enabledSpaces || { personal: true, family: true, business: true, investments: true }),
+        ...settings.enabledSpaces
+      };
     }
     if (Array.isArray(settings.responsibilities)) {
       nextIdentity.responsibilities = settings.responsibilities;

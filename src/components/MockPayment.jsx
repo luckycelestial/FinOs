@@ -2,21 +2,18 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Volume2,
   VolumeX,
-  Bell,
+  HelpCircle,
   Home,
   ScanLine,
-  Sparkles,
-  Clock,
+  Wallet,
+  Users,
+  Briefcase,
+  TrendingUp,
+  Settings,
   User,
   QrCode,
   CheckCircle2,
-  RotateCw,
-  ArrowUpRight,
-  Database,
-  Sun,
-  Moon,
-  Copy,
-  Check
+  RotateCw
 } from 'lucide-react';
 import {
   PERSONA_CONFIGS,
@@ -34,11 +31,20 @@ import {
   BANK_ACCOUNTS_BY_PROFILE
 } from '../utils/transactionModel';
 import { soundFx } from '../utils/audio';
+import { buildUpiDeepLink } from '../utils/upiParser';
 import { finosApi } from '../services/finosApi';
 import { useFinancialContext } from '../hooks/useFinancialContext';
 import { useApprovalsSync } from '../hooks/useApprovalsSync';
 
 import { ProfilePage } from './ProfilePage';
+import OnboardingScreen from './OnboardingScreen';
+import {
+  PersonalScreen,
+  SavingsScreen,
+  InvestmentsScreen,
+  FamilyGraphScreen,
+  BusinessGraphScreen
+} from './WorkspaceScreens';
 import PersonaDashboard from './PersonaDashboard';
 import ReceiveMoneyModal from './ReceiveMoneyModal';
 import SecurityControlsModal from './SecurityControlsModal';
@@ -53,41 +59,56 @@ import TransactionHistoryModal from './TransactionHistoryModal';
 
 const STORAGE_KEY_LEDGERS = 'finos_profile_ledgers_v3';
 const STORAGE_KEY_STUDENT_PROFILE = 'finos_active_student_profile_v1';
-const STORAGE_KEY_THEME = 'finos_theme_v1';
+const STORAGE_KEY_ONBOARDED_USER = 'finos_onboarded_user_v1';
 
-const APP_PATH_ROUTES = [
-  { slug: 'teen', personaId: 'teenager', label: 'FinOS Teen', accent: '#14b8a6', desc: 'Guardian-supervised payments, spending cap & savings goals' },
-  { slug: 'student', personaId: 'student', label: 'FinOS Student', accent: '#6366f1', desc: 'Hostel & day-scholar allowance, food budget & split bills' },
-  { slug: 'pro', personaId: 'professional', label: 'FinOS Pro', accent: '#3b82f6', desc: 'Salary allocation, EMIs, SIP tracking & AI insights' },
-  { slug: 'parent', personaId: 'parent', label: 'FinOS Family', accent: '#8b5cf6', desc: 'Child purchase approvals, allowances & household bills' },
-  { slug: 'business', personaId: 'business', label: 'FinOS Business', accent: '#06b6d4', desc: 'Merchant QR collections, invoices & 13-week forecast' }
-];
-
-function resolveRouteContext() {
-  if (typeof window === 'undefined') {
-    return { isLauncherRoute: false, routeSlug: 'student', personaId: 'student' };
+const NAMED_PERSONA_PATHS = {
+  '/ramesh': {
+    profileId: 'ramesh',
+    personaId: 'professional',
+    name: 'Ramesh Kumar',
+    ageGroup: 'above_18',
+    occupation: 'Field Sales Executive',
+    businessName: '',
+    enabledSpaces: { personal: true, family: false, business: false, investments: false }
+  },
+  '/ashok': {
+    profileId: 'ashok',
+    personaId: 'professional',
+    name: 'Ashok Verma',
+    ageGroup: 'above_18',
+    occupation: 'Retired Bank Officer',
+    businessName: '',
+    enabledSpaces: { personal: true, family: false, business: false, investments: false }
+  },
+  '/vikram': {
+    profileId: 'vikram',
+    personaId: 'professional',
+    name: 'Vikram Sharma',
+    ageGroup: 'above_18',
+    occupation: 'Senior Product Architect',
+    businessName: '',
+    enabledSpaces: { personal: true, family: true, business: false, investments: true }
+  },
+  '/velraj': {
+    profileId: 'velraj',
+    personaId: 'business',
+    name: 'Velraj Nair',
+    ageGroup: 'above_18',
+    occupation: 'Retail & Wholesale Founder',
+    businessName: 'Velraj Retail & Supply',
+    enabledSpaces: { personal: true, family: true, business: true, investments: true }
   }
+};
+
+function resolveNamedRoutePersona() {
+  if (typeof window === 'undefined') return null;
   const path = window.location.pathname.toLowerCase();
-  const aliasMap = {
-    '/teen': 'teen',
-    '/teenager': 'teen',
-    '/student': 'student',
-    '/pro': 'pro',
-    '/professional': 'pro',
-    '/parent': 'parent',
-    '/business': 'business'
-  };
-  for (const [prefix, slug] of Object.entries(aliasMap)) {
+  for (const [prefix, meta] of Object.entries(NAMED_PERSONA_PATHS)) {
     if (path === prefix || path.startsWith(`${prefix}/`)) {
-      const found = APP_PATH_ROUTES.find((r) => r.slug === slug);
-      return {
-        isLauncherRoute: false,
-        routeSlug: found.slug,
-        personaId: found.personaId
-      };
+      return { onboarded: true, ...meta };
     }
   }
-  return { isLauncherRoute: true, routeSlug: '', personaId: 'student' };
+  return null;
 }
 
 const ALL_PROFILE_IDS = [
@@ -96,7 +117,11 @@ const ALL_PROFILE_IDS = [
   'student_dayscholar',
   'professional',
   'parent',
-  'business'
+  'business',
+  'ramesh',
+  'ashok',
+  'vikram',
+  'velraj'
 ];
 
 function buildInitialLedgerForProfile(profileId) {
@@ -117,7 +142,7 @@ function buildInitialLedgerForProfile(profileId) {
     };
   }
 
-  const cfg = PERSONA_CONFIGS[profileId];
+  const cfg = PERSONA_CONFIGS[profileId] || PERSONA_CONFIGS.professional;
   return {
     balancePaise: toPaise(cfg.profile.initialBalance),
     transactions: cfg.initialTransactions.map((t) =>
@@ -142,21 +167,38 @@ function buildInitialLedgers() {
 }
 
 export default function MockPayment() {
-  const routeCtx = resolveRouteContext();
-  const isLauncherRoute = routeCtx.isLauncherRoute;
-  const routeSlug = routeCtx.routeSlug;
-  const activePersonaId = routeCtx.personaId;
+  const routePersona = resolveNamedRoutePersona();
+  const [onboardedUser, setOnboardedUser] = useState(() => {
+    if (routePersona) return routePersona;
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_ONBOARDED_USER);
+      return saved ? JSON.parse(saved) : null;
+    } catch (_err) {
+      return null;
+    }
+  });
+  const [onboardingLoading, setOnboardingLoading] = useState(false);
+  const [workspaceScreen, setWorkspaceScreen] = useState(null); // 'personal' | 'savings' | 'investments' | 'family' | 'business' | null
+  const [enabledSpaces, setEnabledSpaces] = useState(() => ({
+    personal: true,
+    family: routePersona ? routePersona.enabledSpaces.family : true,
+    business: routePersona ? routePersona.enabledSpaces.business : true,
+    investments: routePersona ? routePersona.enabledSpaces.investments : true
+  }));
+
+  const activeProfileId =
+    onboardedUser?.profileId || (onboardedUser?.ageGroup === 'below_18' ? 'teenager' : 'professional');
+  const activePersonaId =
+    routePersona?.personaId || (onboardedUser?.ageGroup === 'below_18' ? 'teenager' : 'professional');
+  const routeSlug = activeProfileId;
 
   const [activeStudentProfileId, setActiveStudentProfileId] = useState(() => {
     const saved = localStorage.getItem(STORAGE_KEY_STUDENT_PROFILE);
     return saved && STUDENT_DEMO_PROFILES[saved] ? saved : 'student_hostel';
   });
 
-  const activeProfileId =
-    activePersonaId === 'student' ? activeStudentProfileId : activePersonaId;
-
   const [backendProfile, setBackendProfile] = useState(null);
-  const [launcherProfiles, setLauncherProfiles] = useState([]);
 
   const [ledgers, setLedgers] = useState(() => {
     const saved = localStorage.getItem(STORAGE_KEY_LEDGERS);
@@ -196,15 +238,7 @@ export default function MockPayment() {
 
   // Presentation & Modal Controls
   const [isMuted, setIsMuted] = useState(false);
-  const [isFlipped, setIsFlipped] = useState(() => {
-    if (typeof localStorage === 'undefined') return false;
-    return localStorage.getItem('finos_upside_down') === '1';
-  });
-  const [themeMode, setThemeMode] = useState(() => {
-    if (typeof localStorage === 'undefined') return 'light';
-    return localStorage.getItem(STORAGE_KEY_THEME) === 'dark' ? 'dark' : 'light';
-  });
-  const [upiCopied, setUpiCopied] = useState(false);
+  const [isFlipped, setIsFlipped] = useState(() => localStorage.getItem('finos_upside_down') === '1');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isReceiveOpen, setIsReceiveOpen] = useState(false);
   const [isSecurityOpen, setIsSecurityOpen] = useState(false);
@@ -233,15 +267,7 @@ export default function MockPayment() {
   // Hydrate persistent state from Supabase PostgreSQL backend
   useEffect(() => {
     let cancelled = false;
-    if (isLauncherRoute) {
-      finosApi
-        .fetchProfiles()
-        .then((res) => {
-          if (!cancelled && Array.isArray(res?.profiles)) {
-            setLauncherProfiles(res.profiles);
-          }
-        })
-        .catch(() => {});
+    if (!onboardedUser) {
       return () => {
         cancelled = true;
       };
@@ -253,6 +279,15 @@ export default function MockPayment() {
         if (cancelled || !res?.profile) return;
         const prof = res.profile;
         setBackendProfile(prof);
+        if (prof.identity?.enabledSpaces) {
+          setEnabledSpaces({
+            personal: true,
+            family: false,
+            business: false,
+            investments: false,
+            ...prof.identity.enabledSpaces
+          });
+        }
         const snap = prof.financialSnapshot;
         if (snap && typeof snap.balancePaise === 'number') {
           setLedgers((prev) => {
@@ -276,7 +311,40 @@ export default function MockPayment() {
     return () => {
       cancelled = true;
     };
-  }, [activeProfileId, isLauncherRoute]);
+  }, [activeProfileId, onboardedUser]);
+
+  const handleCompleteOnboarding = async ({ name, ageGroup, occupation, businessName }) => {
+    const targetProfileId = ageGroup === 'below_18' ? 'teenager' : 'professional';
+    setOnboardingLoading(true);
+    try {
+      const res = await finosApi.onboardUser({
+        profileId: targetProfileId,
+        name,
+        ageGroup,
+        occupation,
+        businessName
+      });
+      if (res?.profile) {
+        setBackendProfile(res.profile);
+      }
+    } catch (_err) {
+      // Offline fallback still allows onboarding locally
+    } finally {
+      const userObj = {
+        onboarded: true,
+        profileId: targetProfileId,
+        name,
+        ageGroup,
+        occupation,
+        businessName
+      };
+      localStorage.setItem(STORAGE_KEY_ONBOARDED_USER, JSON.stringify(userObj));
+      setOnboardedUser(userObj);
+      setWorkspaceScreen(null);
+      setNavTab('home');
+      setOnboardingLoading(false);
+    }
+  };
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY_STUDENT_PROFILE, activeStudentProfileId);
@@ -441,6 +509,24 @@ export default function MockPayment() {
     return res?.profile;
   };
 
+  const handleToggleSpace = async (spaceKey) => {
+    soundFx.playKeypadClick();
+    const nextSpaces = {
+      ...enabledSpaces,
+      [spaceKey]: !enabledSpaces[spaceKey]
+    };
+    setEnabledSpaces(nextSpaces);
+    if (workspaceScreen === spaceKey && !nextSpaces[spaceKey]) {
+      setWorkspaceScreen(null);
+    }
+    try {
+      await finosApi.updateProfileSettings(activeProfileId, { enabledSpaces: nextSpaces });
+      showToast(`${spaceKey.charAt(0).toUpperCase() + spaceKey.slice(1)} ${nextSpaces[spaceKey] ? 'enabled' : 'hidden'} in bottom bar`);
+    } catch (_err) {
+      // local state still reflects preference
+    }
+  };
+
   const handleTogglePinAndSync = async (featureId) => {
     const nextPinned = await togglePinFeature(featureId);
     if (Array.isArray(nextPinned)) {
@@ -507,6 +593,7 @@ export default function MockPayment() {
       boundApproval: item.boundApproval || null
     });
     setPendingActionMeta(item.splitId ? { splitId: item.splitId } : null);
+    setWorkspaceScreen(null);
     setPaymentStep('amount');
   };
 
@@ -533,6 +620,196 @@ export default function MockPayment() {
       bankAccountLabel
     });
     setPaymentStep('pin');
+  };
+
+  // Launch real installed UPI app (`upi://pay?...`) while recording pending ledger entry
+  const handleLaunchRealUpiIntent = async ({
+    amount,
+    note,
+    approvalId = null,
+    paymentIntentId = null,
+    categorization = null,
+    bankAccountId = null,
+    bankAccountLabel = null
+  }) => {
+    const debitPaise = toPaise(amount);
+    if (debitPaise <= 0 || !selectedMerchant?.upiId) {
+      throw new Error('Invalid UPI recipient or amount.');
+    }
+
+    if (activeProfileId === 'teenager' && debitPaise > toPaise(500) && !approvalId) {
+      throw new Error('Parental approval is required for payments above ₹500.');
+    }
+
+    const txnId = generateDemoTxnId();
+    const utr = generateDemoUtr();
+    const attemptId = `upi_intent_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const inferredCategory = categorization?.category || selectedMerchant?.category || 'UPI Transfer';
+    const inferredEntity =
+      categorization?.entityType || (activeProfileId === 'business' ? 'business' : 'personal');
+
+    const pendingTxn = normalizeClientTransaction(
+      {
+        txnId,
+        utr,
+        amount: fromPaise(debitPaise),
+        amountPaise: debitPaise,
+        type: 'debit',
+        status: 'pending',
+        paymentSource: 'finos',
+        paymentMethod: 'UPI_INTENT',
+        bankAccountId,
+        bankAccountLabel,
+        idempotencyKey: attemptId,
+        category: inferredCategory,
+        entityId: inferredEntity,
+        entityType: inferredEntity,
+        merchant: selectedMerchant,
+        note: note || 'External UPI App payment',
+        timestamp: new Date().toISOString(),
+        balanceApplied: false,
+        ingestionSource: 'real_upi_intent'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      updatedLedger = {
+        ...curr,
+        transactions: [pendingTxn, ...curr.transactions]
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    try {
+      await finosApi.createTransaction(activeProfileId, {
+        txnId: pendingTxn.txnId,
+        type: 'debit',
+        amountPaise: pendingTxn.amountPaise,
+        paymentSource: 'finos',
+        bankAccountId: pendingTxn.bankAccountId,
+        category: pendingTxn.category,
+        entityId: pendingTxn.entityId,
+        note: pendingTxn.note,
+        status: 'pending',
+        paymentMethod: 'UPI_INTENT',
+        idempotencyKey: pendingTxn.idempotencyKey,
+        merchant: {
+          id: selectedMerchant.id,
+          name: selectedMerchant.name,
+          upiId: selectedMerchant.upiId,
+          category: selectedMerchant.category
+        }
+      });
+    } catch (_err) {
+      if (updatedLedger) {
+        pushDemoSnapshot(activeProfileId, updatedLedger);
+      }
+    }
+
+    const deepLink = buildUpiDeepLink({
+      upiId: selectedMerchant.upiId,
+      name: selectedMerchant.name,
+      amount: fromPaise(debitPaise),
+      note: note || 'FinOS UPI',
+      txnRef: utr
+    });
+
+    trackEvent('feature_opened', 'scan_pay', {
+      source: 'real_upi_intent',
+      amount,
+      paymentIntentId
+    });
+
+    return { txn: pendingTxn, deepLink };
+  };
+
+  const handleResolveRealUpi = async (txn, nextStatus) => {
+    if (!txn) return;
+    const amountPaise = typeof txn.amountPaise === 'number' ? txn.amountPaise : toPaise(txn.amount);
+    const canDeductFromDemo = amountPaise <= activeLedger.balancePaise;
+
+    if (nextStatus === 'successful' && canDeductFromDemo) {
+      await handleTransitionStatus(txn, 'successful');
+      setLastTransaction({ ...txn, status: 'successful' });
+      setPaymentStep('success');
+      return;
+    }
+
+    if (nextStatus === 'successful') {
+      // Paid externally via real bank app with amount > local demo funds: mark receipt locally without clamping
+      const ts = new Date().toISOString();
+      setLedgers((prev) => {
+        const curr = prev[activeProfileId];
+        if (!curr) return prev;
+        const nextTxns = curr.transactions.map((t) =>
+          t.txnId === txn.txnId
+            ? {
+                ...t,
+                status: 'successful',
+                balanceApplied: false,
+                statusHistory: [
+                  ...(t.statusHistory || []),
+                  { status: 'successful', timestamp: ts, reason: 'Settled via external UPI app' }
+                ]
+              }
+            : t
+        );
+        return { ...prev, [activeProfileId]: { ...curr, transactions: nextTxns } };
+      });
+      soundFx.playSuccessChime();
+      setLastTransaction({ ...txn, status: 'successful' });
+      setPaymentStep('success');
+      return;
+    }
+
+    await handleTransitionStatus(txn, 'cancelled');
+    showToast('External UPI payment cancelled');
+  };
+
+  const handleCreatePostPaymentSplit = ({
+    transaction,
+    splitCount,
+    participants = [],
+    perPersonAmount
+  }) => {
+    soundFx.playKeypadClick();
+    const splitRecord = {
+      id: `split_post_${Date.now()}`,
+      txnId: transaction.txnId,
+      merchantName: transaction.merchant?.name || 'UPI Payee',
+      totalAmount: transaction.amount,
+      splitCount,
+      participants,
+      perPersonAmount,
+      createdAt: new Date().toISOString()
+    };
+
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const existingSplits = curr.moduleState?.createdSplits || [];
+      return {
+        ...prev,
+        [activeProfileId]: {
+          ...curr,
+          moduleState: {
+            ...curr.moduleState,
+            createdSplits: [splitRecord, ...existingSplits]
+          }
+        }
+      };
+    });
+
+    trackEvent('split_created', 'split_bills', {
+      txnId: transaction.txnId,
+      splitCount,
+      perPersonAmount
+    });
+    showToast(`Split ₹${formatINR(transaction.amount)} across ${splitCount} (₹${formatINR(perPersonAmount)} each)`);
   };
 
   // Step 3 -> Step 4
@@ -1298,30 +1575,11 @@ export default function MockPayment() {
     '--persona-accent-soft': personaConfig.theme.accentSoft,
     '--persona-accent-border': personaConfig.theme.accentBorder,
     '--persona-hero': personaConfig.theme.heroGradient,
-    '--persona-glow': personaConfig.theme.glow
+    '--persona-glow': personaConfig.theme.glow,
+    '--primary': personaConfig.theme.accent,
+    '--primary-hover': personaConfig.theme.accentStrong,
+    '--primary-glow': personaConfig.theme.glow
   };
-
-  const toggleThemeMode = () => {
-    soundFx.playKeypadClick();
-    setThemeMode((prev) => {
-      const next = prev === 'light' ? 'dark' : 'light';
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_THEME, next);
-      }
-      return next;
-    });
-  };
-
-  const handleCopyHeaderUpi = () => {
-    soundFx.playKeypadClick();
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(effectivePayerProfile.upiId || '');
-    }
-    setUpiCopied(true);
-    setTimeout(() => setUpiCopied(false), 1800);
-  };
-
-  const hasPendingApprovals = approvals.some((a) => a.status === 'pending');
 
   const initialRupees =
     activeProfileId.startsWith('student') && STUDENT_DEMO_PROFILES[activeProfileId]
@@ -1340,11 +1598,7 @@ export default function MockPayment() {
     dashboard?.pinnedFeatures || backendProfile?.intent?.pinnedFeatures || [];
 
   return (
-    <div
-      className={`finos-app-viewport ${isFlipped ? 'is-flipped' : ''}`}
-      data-theme={themeMode}
-      style={themeStyle}
-    >
+    <div className={`finos-app-viewport ${isFlipped ? 'is-flipped' : ''}`} style={themeStyle}>
       {/* Main Mobile-First FinOS Viewport */}
       <main className="finos-main-stage">
         <div className="finos-device phone-frame-mode">
@@ -1360,89 +1614,101 @@ export default function MockPayment() {
           </div>
 
           <div className="finos-screen-body">
-            {isLauncherRoute ? (
-              <div className="finos-launcher-wrap">
-                <div className="finos-app-header" style={{ borderRadius: '14px', marginBottom: '0.15rem' }}>
-                  <div className="finos-mode-title-group">
-                    <h1 className="finos-mode-title">FinOS Standalone Apps</h1>
-                  </div>
-                  <div className="finos-app-header-icons">
-                    <button
-                      type="button"
-                      className="finos-icon-circle-btn"
-                      onClick={toggleThemeMode}
-                      title={themeMode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-                      aria-label="Toggle color theme"
-                    >
-                      {themeMode === 'light' ? <Moon size={15} /> : <Sun size={15} />}
-                    </button>
-                    <button
-                      type="button"
-                      className={`finos-icon-circle-btn ${isFlipped ? 'active' : ''}`}
-                      onClick={toggleFlip}
-                      aria-pressed={isFlipped}
-                      title={isFlipped ? 'Restore Normal Orientation' : 'Flip 180° for Charging Stand'}
-                    >
-                      <RotateCw size={15} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="finos-launcher-hero">
-                  <h2>Installable Mode-Specific PWAs</h2>
-                  <p>
-                    Open any dedicated path below and install it as a standalone app on your phone.
-                    All profiles persist to PostgreSQL.
-                  </p>
-                  <div className="finos-launcher-status">
-                    <Database size={13} />
-                    <span>
-                      PostgreSQL Persistent Store ({launcherProfiles.length > 0 ? `${launcherProfiles.length} profiles synced` : 'Connected'})
-                    </span>
-                  </div>
-                </div>
-
-                <div className="finos-launcher-list">
-                  {APP_PATH_ROUTES.map((route) => {
-                    const matched = launcherProfiles.find(
-                      (p) => p.persona === route.personaId
-                    );
-                    const bal = matched
-                      ? `₹${formatINR(Math.round(matched.balancePaise / 100))}`
-                      : null;
-                    return (
-                      <a
-                        key={route.slug}
-                        href={`/${route.slug}`}
-                        className="finos-launcher-card"
-                        style={{ '--launch-accent': route.accent }}
-                      >
-                        <div className="finos-launcher-card-info">
-                          <strong>{route.label}</strong>
-                          <span>{route.desc}</span>
-                        </div>
-                        <div className="finos-launcher-card-right">
-                          <span className="finos-launcher-path">/{route.slug}</span>
-                          {bal ? (
-                            <span className="finos-launcher-open">
-                              {bal} <ArrowUpRight size={12} />
-                            </span>
-                          ) : (
-                            <span className="finos-launcher-open">
-                              Open <ArrowUpRight size={12} />
-                            </span>
-                          )}
-                        </div>
-                      </a>
-                    );
-                  })}
-                </div>
-              </div>
+            {!onboardedUser ? (
+              <OnboardingScreen
+                onComplete={handleCompleteOnboarding}
+                loading={onboardingLoading}
+              />
             ) : (
               <>
-                {paymentStep === 'idle' && (
+                {paymentStep === 'idle' && workspaceScreen === 'personal' && (
+                  <PersonalScreen
+                    balance={activeBalanceRupees}
+                    transactions={activeLedger.transactions}
+                    moduleState={activeLedger.moduleState}
+                    onBack={() => setWorkspaceScreen(null)}
+                    onOpenSavings={() => setWorkspaceScreen('savings')}
+                    onOpenInvestments={() => setWorkspaceScreen('investments')}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
+                    onTriggerPayment={handleTriggerModulePayment}
+                    onBoostGoal={handleBoostGoal}
+                    onResolveApproval={handleResolveApproval}
+                    onRequestApproval={handleRequestApproval}
+                    onCollectInvoice={handleCollectInvoice}
+                  />
+                )}
+
+                {paymentStep === 'idle' && workspaceScreen === 'savings' && (
+                  <SavingsScreen
+                    balance={activeBalanceRupees}
+                    transactions={activeLedger.transactions}
+                    moduleState={activeLedger.moduleState}
+                    onBack={() => setWorkspaceScreen('personal')}
+                    onBoostGoal={handleBoostGoal}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
+                  />
+                )}
+
+                {paymentStep === 'idle' && workspaceScreen === 'investments' && (
+                  <InvestmentsScreen
+                    balance={activeBalanceRupees}
+                    transactions={activeLedger.transactions}
+                    moduleState={activeLedger.moduleState}
+                    onBack={() => setWorkspaceScreen('personal')}
+                    onTriggerPayment={handleTriggerModulePayment}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
+                  />
+                )}
+
+                {paymentStep === 'idle' && workspaceScreen === 'family' && (
+                  <FamilyGraphScreen
+                    profileId={activeProfileId}
+                    isBelow18={onboardedUser.ageGroup === 'below_18'}
+                    transactions={activeLedger.transactions}
+                    balance={activeBalanceRupees}
+                    onBack={() => setWorkspaceScreen(null)}
+                    onTriggerPayment={handleTriggerModulePayment}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
+                    onToast={showToast}
+                  />
+                )}
+
+                {paymentStep === 'idle' && workspaceScreen === 'business' && (
+                  <BusinessGraphScreen
+                    profileId={activeProfileId}
+                    transactions={activeLedger.transactions}
+                    balance={activeBalanceRupees}
+                    onBack={() => setWorkspaceScreen(null)}
+                    onTriggerPayment={handleTriggerModulePayment}
+                    onSimulateIncoming={handleSimulateIncoming}
+                    onOpenTotalInsights={() => {
+                      setWorkspaceScreen(null);
+                      setNavTab('insights');
+                    }}
+                    onOpenTotalHistory={() => setIsHistoryOpen(true)}
+                    onToast={showToast}
+                  />
+                )}
+
+                {paymentStep === 'idle' && !workspaceScreen && (
                   <>
-                    <div className={`finos-app-header ${navTab === 'profile' ? 'subpage-header' : ''}`}>
+                    <div className="finos-app-header">
                       <div className="finos-mode-title-group">
                         <button
                           type="button"
@@ -1455,31 +1721,16 @@ export default function MockPayment() {
                             <QrCode size={9} />
                           </span>
                         </button>
-                        <div style={{ minWidth: 0 }}>
+                        <div>
                           <h1 className="finos-mode-title">
-                            {navTab === 'profile' ? 'Profile & Controls' : personaConfig.modeTitle}
+                            {navTab === 'profile' ? 'Profile & Controls' : 'FinOS'}
                           </h1>
-                          <button
-                            type="button"
-                            className="finos-upi-pill-btn"
-                            onClick={handleCopyHeaderUpi}
-                            title="Copy Demo UPI ID"
-                          >
-                            <span>{effectivePayerProfile.upiId}</span>
-                            {upiCopied ? <Check size={11} /> : <Copy size={11} />}
-                          </button>
+                          <span className="finos-mode-sub-tiny">
+                            {onboardedUser.name || effectivePayerProfile.name}
+                          </span>
                         </div>
                       </div>
                       <div className="finos-app-header-icons">
-                        <button
-                          type="button"
-                          className="finos-icon-circle-btn"
-                          onClick={toggleThemeMode}
-                          title={themeMode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-                          aria-label="Toggle color theme"
-                        >
-                          {themeMode === 'light' ? <Moon size={15} /> : <Sun size={15} />}
-                        </button>
                         <button
                           type="button"
                           className={`finos-icon-circle-btn ${isFlipped ? 'active' : ''}`}
@@ -1499,12 +1750,22 @@ export default function MockPayment() {
                         </button>
                         <button
                           type="button"
+                          className={`finos-icon-circle-btn ${navTab === 'profile' ? 'active' : ''}`}
+                          onClick={() => {
+                            setWorkspaceScreen(null);
+                            setNavTab('profile');
+                          }}
+                          title="Settings & Profile"
+                        >
+                          <Settings size={15} />
+                        </button>
+                        <button
+                          type="button"
                           className="finos-icon-circle-btn"
                           onClick={() => setIsSecurityOpen(true)}
                           title="Security & App Controls"
                         >
-                          <Bell size={15} />
-                          {hasPendingApprovals && <span className="finos-unread-dot" />}
+                          <HelpCircle size={16} />
                         </button>
                       </div>
                     </div>
@@ -1516,6 +1777,8 @@ export default function MockPayment() {
                         personaConfig={personaConfig}
                         backendProfile={backendProfile}
                         pinnedFeatures={pinnedFeatures}
+                        enabledSpaces={enabledSpaces}
+                        onToggleSpace={handleToggleSpace}
                         onSaveSettings={handleSaveProfileSettings}
                         onTogglePinFeature={handleTogglePinAndSync}
                         onToast={showToast}
@@ -1535,11 +1798,11 @@ export default function MockPayment() {
                         highlightedModuleId={highlightedModuleId}
                         approvals={approvals}
                         forecastRefreshKey={forecastRefreshKey}
+                        enabledSpaces={enabledSpaces}
                         onQuickAction={handleQuickAction}
                         onStartScan={handleStartScan}
-                        onSelectMerchant={handleSelectMerchant}
-                        onOpenReceive={() => setIsReceiveOpen(true)}
                         onOpenInsights={() => setNavTab('insights')}
+                        onOpenSpace={(space) => setWorkspaceScreen(space)}
                         onTriggerPayment={handleTriggerModulePayment}
                         onBoostGoal={handleBoostGoal}
                         onResolveApproval={handleResolveApproval}
@@ -1572,6 +1835,8 @@ export default function MockPayment() {
                     activeProfileId={activeProfileId}
                     approvals={approvals}
                     onRequestPaymentApproval={handleRequestPaymentApproval}
+                    onLaunchRealUpiIntent={handleLaunchRealUpiIntent}
+                    onResolveRealUpi={handleResolveRealUpi}
                     onBack={() => setPaymentStep('scan')}
                     onProceed={handleAmountProceed}
                   />
@@ -1603,6 +1868,7 @@ export default function MockPayment() {
                   <PaymentSuccess
                     transaction={lastTransaction}
                     payerProfile={effectivePayerProfile}
+                    onCreateSplit={handleCreatePostPaymentSplit}
                     onDone={handleBackToHome}
                     onNewPayment={handleStartScan}
                     onOpenHistory={() => setIsHistoryOpen(true)}
@@ -1612,63 +1878,98 @@ export default function MockPayment() {
             )}
           </div>
 
-          {!isLauncherRoute && paymentStep === 'idle' && (
+          {Boolean(onboardedUser) && paymentStep === 'idle' && (
             <nav className="finos-bottom-nav" aria-label="Primary app navigation">
               <button
                 type="button"
-                className={`finos-nav-tab ${navTab === 'home' ? 'active' : ''}`}
-                onClick={() => setNavTab('home')}
+                className={`finos-nav-tab ${!workspaceScreen && navTab === 'home' ? 'active' : ''}`}
+                onClick={() => {
+                  setWorkspaceScreen(null);
+                  setNavTab('home');
+                }}
               >
                 <span className="finos-nav-icon-pill">
-                  <Home size={19} />
+                  <Home size={18} />
                 </span>
                 <span>Home</span>
               </button>
 
-              <button
-                type="button"
-                className={`finos-nav-tab ${navTab === 'insights' ? 'active' : ''}`}
-                onClick={() => setNavTab('insights')}
-              >
-                <span className="finos-nav-icon-pill">
-                  <Sparkles size={19} />
-                </span>
-                <span>Insights</span>
-              </button>
+              {enabledSpaces.personal && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'personal' || workspaceScreen === 'savings' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('personal')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Wallet size={18} />
+                  </span>
+                  <span>Personal</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 className="finos-nav-qr-slot"
                 onClick={handleStartScan}
-                aria-label="Scan Any QR"
-                title="Scan Any QR"
+                aria-label="Scan and Pay"
+                title="Scan & Pay"
               >
                 <span className="finos-nav-qr-circle">
-                  <ScanLine size={22} />
+                  <ScanLine size={20} />
                 </span>
-                <span>Scan QR</span>
               </button>
+
+              {enabledSpaces.family && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'family' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('family')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Users size={18} />
+                  </span>
+                  <span>Family</span>
+                </button>
+              )}
+
+              {enabledSpaces.business && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'business' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('business')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Briefcase size={18} />
+                  </span>
+                  <span>Business</span>
+                </button>
+              )}
+
+              {enabledSpaces.investments && (
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${workspaceScreen === 'investments' ? 'active' : ''}`}
+                  onClick={() => setWorkspaceScreen('investments')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <TrendingUp size={18} />
+                  </span>
+                  <span>Invest</span>
+                </button>
+              )}
 
               <button
                 type="button"
-                className="finos-nav-tab"
-                onClick={() => setIsHistoryOpen(true)}
+                className={`finos-nav-tab ${!workspaceScreen && navTab === 'profile' ? 'active' : ''}`}
+                onClick={() => {
+                  setWorkspaceScreen(null);
+                  setNavTab('profile');
+                }}
               >
                 <span className="finos-nav-icon-pill">
-                  <Clock size={19} />
+                  <User size={18} />
                 </span>
-                <span>History</span>
-              </button>
-
-              <button
-                type="button"
-                className={`finos-nav-tab ${navTab === 'profile' ? 'active' : ''}`}
-                onClick={() => setNavTab('profile')}
-              >
-                <span className="finos-nav-icon-pill">
-                  <User size={19} />
-                </span>
-                <span>Profile</span>
+                <span>User</span>
               </button>
             </nav>
           )}

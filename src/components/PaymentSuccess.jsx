@@ -14,7 +14,8 @@ import {
   Hash, 
   ArrowRight,
   Receipt,
-  FileText
+  FileText,
+  Users
 } from 'lucide-react';
 import { formatINR, DEMO_USER } from '../utils/mockData';
 import { formatTxnDateTime } from '../utils/transactionModel';
@@ -25,22 +26,26 @@ export default function PaymentSuccess({
   onDone, 
   onNewPayment,
   onOpenHistory,
+  onCreateSplit,
   payerProfile = DEMO_USER
 }) {
   const [copiedField, setCopiedField] = useState(null);
-  const [showReceiptDetails, setShowReceiptDetails] = useState(true);
+  const [showSplitPanel, setShowSplitPanel] = useState(false);
+  const [splitCount, setSplitCount] = useState(2);
+  const [splitNames, setSplitNames] = useState('');
+  const [splitSaved, setSplitSaved] = useState(false);
 
   useEffect(() => {
     // Play audio chime on mount
     soundFx.playSuccessChime();
 
-    // Trigger celebratory dual-blue + emerald confetti burst
+    // Trigger celebratory confetti burst
     try {
       confetti({
-        particleCount: 85,
-        spread: 74,
-        origin: { y: 0.55 },
-        colors: ['#00b9f1', '#002e6e', '#ec184a', '#00b976', '#ffffff']
+        particleCount: 80,
+        spread: 70,
+        origin: { y: 0.6 },
+        colors: ['#10b981', '#34d399', '#6ee7b7', '#3b82f6', '#f59e0b']
       });
     } catch (e) {
       // Confetti fallback
@@ -57,156 +62,221 @@ export default function PaymentSuccess({
   };
 
   return (
-    <div className="success-page-container">
-      {/* Top Crucial Warning Header */}
-      <div className="success-disclaimer-banner">
-        <ShieldAlert size={18} className="banner-alert-icon" />
-        <div className="banner-text-content">
-          <strong>MOCK PAYMENT – NO MONEY WAS TRANSFERRED</strong>
-          <span>This is an educational college project demonstration only.</span>
+    <div className="success-page-container oled-flow-screen">
+      <div className="oled-success-hero">
+        <div className="oled-paid-burst" aria-hidden="true">
+          <span className="oled-paid-ring ring-a" />
+          <span className="oled-paid-ring ring-b" />
+          <div className="oled-success-check">
+            <svg viewBox="0 0 52 52" className="oled-paid-svg">
+              <path
+                className="oled-paid-check-path"
+                fill="none"
+                d="M14 27.5l8 8 16.5-17"
+              />
+            </svg>
+          </div>
+        </div>
+
+        <div className="oled-success-title oled-anim-fade-1">Paid</div>
+        <div className="oled-success-amount oled-anim-fade-2">₹{formatINR(transaction.amount)}</div>
+        <div className="oled-success-payee oled-anim-fade-2">
+          Paid to <strong>{transaction.merchant.name}</strong>
         </div>
       </div>
 
-      <div className="success-card-main">
-        {/* Dual-Blue Hero Confirmation Band */}
-        <div className="success-hero-band">
-          <div className="success-icon-wrapper">
-            <div className="success-pulse-ring ring-1"></div>
-            <div className="success-pulse-ring ring-2"></div>
-            <div className="success-circle">
-              <svg viewBox="0 0 52 52" className="checkmark-svg">
-                <circle
-                  className="checkmark-circle"
-                  cx="26"
-                  cy="26"
-                  r="23"
-                  fill="none"
-                />
-                <path
-                  className="checkmark-check"
-                  fill="none"
-                  d="M14.1 27.2l7.1 7.2 16.7-16.8"
-                />
-              </svg>
-            </div>
-          </div>
-
-          <h2 className="success-title">Demo Payment Successful</h2>
-
-          <div className="success-amount-display">
-            <span className="currency-sign">₹</span>
-            <span className="amount-digits">{formatINR(transaction.amount)}</span>
-          </div>
-
-          <div className="success-receiver-pill">
-            <div
-              className="mini-avatar"
-              style={{ background: transaction.merchant.avatarBg || '#00b9f1' }}
-            >
-              {transaction.merchant.initial || transaction.merchant.name?.charAt(0)}
-            </div>
-            <div className="receiver-text-col">
-              <span className="paid-to-label">Paid to</span>
-              <span className="paid-to-name">{transaction.merchant.name}</span>
-            </div>
-          </div>
+      <div className="oled-receipt-card oled-anim-slide-up">
+        <div className="oled-receipt-head">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Receipt size={14} />
+            <span>Transaction Details</span>
+          </span>
+          <span style={{ color: '#22c55e', fontSize: '0.7rem', fontWeight: 700 }}>
+            Simulated · Completed
+          </span>
         </div>
 
-        {/* Transaction Summary Card */}
-        <div className="transaction-receipt-card">
-          <div className="receipt-header">
-            <div className="receipt-title-row">
-              <Receipt size={16} />
-              <span>Demo Transaction Receipt</span>
-            </div>
-            <span className="badge-demo-status">Completed (Demo)</span>
+        <div className="receipt-details-list">
+          <div className="receipt-row">
+            <span className="detail-label">UPI ID</span>
+            <span className="detail-value mono-text">{transaction.merchant.upiId}</span>
           </div>
 
-          <div className="receipt-divider"></div>
-
-          <div className="receipt-details-list">
-            <div className="receipt-row">
-              <span className="detail-label">Receiver UPI ID</span>
-              <span className="detail-value mono-text">{transaction.merchant.upiId}</span>
-            </div>
-
-            <div className="receipt-row">
-              <span className="detail-label">Debited From</span>
-              <span className="detail-value">{payerProfile.bankName} ({payerProfile.accountNumberMasked})</span>
-            </div>
-
-            <div className="receipt-row">
-              <span className="detail-label">Date & Time</span>
-              <span className="detail-value">{formatTxnDateTime(transaction.timestamp)}</span>
-            </div>
-
-            <div className="receipt-row">
-              <span className="detail-label">Demo Txn ID</span>
-              <div className="detail-value-with-copy">
-                <span className="mono-text">{transaction.txnId}</span>
-                <button 
-                  type="button"
-                  className="copy-btn"
-                  onClick={() => handleCopy(transaction.txnId, 'txn')}
-                  title="Copy Transaction ID"
-                >
-                  {copiedField === 'txn' ? <CheckCheck size={14} className="copied" /> : <Copy size={14} />}
-                </button>
-              </div>
-            </div>
-
-            <div className="receipt-row">
-              <span className="detail-label">UPI Ref / UTR No.</span>
-              <div className="detail-value-with-copy">
-                <span className="mono-text">{transaction.utr}</span>
-                <button 
-                  type="button"
-                  className="copy-btn"
-                  onClick={() => handleCopy(transaction.utr, 'utr')}
-                  title="Copy UTR Reference"
-                >
-                  {copiedField === 'utr' ? <CheckCheck size={14} className="copied" /> : <Copy size={14} />}
-                </button>
-              </div>
-            </div>
-
-            {transaction.note && (
-              <div className="receipt-row">
-                <span className="detail-label">Remark / Note</span>
-                <span className="detail-value note-text">"{transaction.note}"</span>
-              </div>
-            )}
+          <div className="receipt-row">
+            <span className="detail-label">Debited From</span>
+            <span className="detail-value">
+              {payerProfile.bankName} ({payerProfile.accountNumberMasked})
+            </span>
           </div>
+
+          <div className="receipt-row">
+            <span className="detail-label">Time</span>
+            <span className="detail-value">{formatTxnDateTime(transaction.timestamp)}</span>
+          </div>
+
+          <div className="receipt-row">
+            <span className="detail-label">Txn ID</span>
+            <div className="detail-value-with-copy">
+              <span className="mono-text">{transaction.txnId}</span>
+              <button
+                type="button"
+                className="copy-btn"
+                onClick={() => handleCopy(transaction.txnId, 'txn')}
+                title="Copy Transaction ID"
+              >
+                {copiedField === 'txn' ? <CheckCheck size={14} className="copied" /> : <Copy size={14} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="receipt-row">
+            <span className="detail-label">UTR Ref</span>
+            <div className="detail-value-with-copy">
+              <span className="mono-text">{transaction.utr}</span>
+              <button
+                type="button"
+                className="copy-btn"
+                onClick={() => handleCopy(transaction.utr, 'utr')}
+                title="Copy UTR Reference"
+              >
+                {copiedField === 'utr' ? <CheckCheck size={14} className="copied" /> : <Copy size={14} />}
+              </button>
+            </div>
+          </div>
+
+          {transaction.note && (
+            <div className="receipt-row">
+              <span className="detail-label">Note</span>
+              <span className="detail-value note-text">&ldquo;{transaction.note}&rdquo;</span>
+            </div>
+          )}
         </div>
+      </div>
 
-        {/* Action Buttons */}
-        <div className="success-action-buttons">
-          <button 
-            id="make-another-payment-btn"
-            className="btn btn-primary btn-glow"
-            onClick={onNewPayment}
+      {/* Inline Post-Payment Split Panel */}
+      {showSplitPanel && (
+        <div className="oled-receipt-card" style={{ gap: '0.65rem' }}>
+          <div className="oled-receipt-head">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Users size={14} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+              <span>Split This Expense</span>
+            </span>
+            <strong style={{ color: '#4ade80', fontSize: '0.82rem' }}>
+              ₹{formatINR(Math.round((Number(transaction.amount || 0) / splitCount) * 100) / 100)} / person
+            </strong>
+          </div>
+
+          <div className="oled-chips-row" style={{ justifyContent: 'flex-start' }}>
+            {[2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                className="oled-amount-chip"
+                style={{
+                  background: splitCount === n ? 'var(--persona-accent, #7c3aed)' : '#0c0c0e',
+                  borderColor: splitCount === n ? 'var(--persona-accent, #7c3aed)' : '#27272d',
+                  color: splitCount === n ? '#ffffff' : '#a1a1aa'
+                }}
+                onClick={() => {
+                  soundFx.playKeypadClick();
+                  setSplitCount(n);
+                  setSplitSaved(false);
+                }}
+              >
+                {n} people
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            className="oled-text-input"
+            style={{ padding: '0.52rem 0.72rem', fontSize: '0.78rem' }}
+            placeholder="Names (optional, e.g. Rohan, Priya)"
+            value={splitNames}
+            onChange={(e) => {
+              setSplitNames(e.target.value);
+              setSplitSaved(false);
+            }}
+          />
+
+          <button
+            type="button"
+            className="oled-primary-cta"
+            style={{ padding: '0.7rem 0.9rem', fontSize: '0.82rem' }}
+            onClick={() => {
+              const perPerson = Math.round((Number(transaction.amount || 0) / splitCount) * 100) / 100;
+              const participants = splitNames
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const shareText = `Split ₹${formatINR(transaction.amount)} paid to ${transaction.merchant.name} across ${splitCount} people: ₹${formatINR(perPerson)} each.`;
+              if (typeof navigator !== 'undefined' && navigator.share) {
+                navigator.share({ title: 'FinOS Expense Split', text: shareText }).catch(() => {});
+              } else {
+                navigator.clipboard?.writeText(shareText);
+              }
+              onCreateSplit?.({
+                transaction,
+                splitCount,
+                participants,
+                perPersonAmount: perPerson
+              });
+              setSplitSaved(true);
+            }}
           >
-            <RotateCcw size={18} />
-            <span>Make Another Demo Payment</span>
+            <Share2 size={15} />
+            <span>{splitSaved ? 'Split Recorded & Copied' : `Split ₹${formatINR(Math.round((Number(transaction.amount || 0) / splitCount) * 100) / 100)} Each`}</span>
+          </button>
+        </div>
+      )}
+
+      <div className="oled-success-actions">
+        <button id="done-btn" type="button" className="oled-primary-cta" onClick={onDone}>
+          <span>Done</span>
+        </button>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '0.45rem'
+          }}
+        >
+          <button
+            id="split-expense-btn"
+            type="button"
+            className="oled-secondary-cta"
+            style={{ padding: '0.72rem 0.4rem', fontSize: '0.76rem' }}
+            onClick={() => {
+              soundFx.playKeypadClick();
+              setShowSplitPanel((prev) => !prev);
+            }}
+          >
+            <Users size={14} />
+            <span>Split</span>
           </button>
 
-          <div className="success-secondary-actions">
-            <button 
-              id="done-btn"
-              className="btn btn-secondary"
-              onClick={onDone}
-            >
-              <span>Done</span>
-            </button>
+          <button
+            id="make-another-payment-btn"
+            type="button"
+            className="oled-secondary-cta"
+            style={{ padding: '0.72rem 0.4rem', fontSize: '0.76rem' }}
+            onClick={onNewPayment}
+          >
+            <RotateCcw size={14} />
+            <span>Pay Again</span>
+          </button>
 
-            <button 
-              className="btn btn-secondary"
-              onClick={onOpenHistory}
-            >
-              <FileText size={16} />
-              <span>History</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="oled-secondary-cta"
+            style={{ padding: '0.72rem 0.4rem', fontSize: '0.76rem' }}
+            onClick={onOpenHistory}
+          >
+            <FileText size={14} />
+            <span>History</span>
+          </button>
         </div>
       </div>
     </div>

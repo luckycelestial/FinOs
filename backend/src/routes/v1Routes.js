@@ -45,14 +45,17 @@ import {
   createTransactionSchema,
   updateTransactionPatchSchema,
   transitionStatusSchema,
-  refundTransactionSchema
+  refundTransactionSchema,
+  onboardUserSchema,
+  addFamilyGraphSchema,
+  addBusinessPartySchema
 } from '../schemas/apiSchemas.js';
 
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-export function createV1Router({ profileRepo, eventRepo, financialProvider, configVersion }) {
+export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, configVersion }) {
   const router = express.Router();
   const approvalSubscribers = new Set();
 
@@ -72,11 +75,19 @@ export function createV1Router({ profileRepo, eventRepo, financialProvider, conf
     '/health',
     asyncHandler(async (_req, res) => {
       let dbConnected = false;
+      let neo4jConnected = false;
       if (typeof profileRepo.checkHealth === 'function') {
         try {
           dbConnected = await profileRepo.checkHealth();
         } catch (_err) {
           dbConnected = false;
+        }
+      }
+      if (graphRepo && typeof graphRepo.checkHealth === 'function') {
+        try {
+          neo4jConnected = await graphRepo.checkHealth();
+        } catch (_err) {
+          neo4jConnected = false;
         }
       }
       res.json({
@@ -85,6 +96,8 @@ export function createV1Router({ profileRepo, eventRepo, financialProvider, conf
         demoOnly: true,
         storage: profileRepo.storageType || 'memory',
         databaseConnected: dbConnected,
+        graphEngine: graphRepo?.engine || 'memory',
+        neo4jConnected,
         configVersion,
         timestamp: new Date().toISOString()
       });
@@ -899,6 +912,114 @@ export function createV1Router({ profileRepo, eventRepo, financialProvider, conf
         refundTransaction: refundRes.refundCreditTxn,
         balancePaise: refundRes.nextBalancePaise
       });
+    })
+  );
+
+  // =========================================================================
+  // Unified Onboarding & Neo4j Graph Endpoints (Family + Business)
+  // =========================================================================
+
+  router.post(
+    '/auth/onboard',
+    validate({ body: onboardUserSchema }),
+    asyncHandler(async (req, res) => {
+      const { profileId, name, upiId, ageGroup, occupation, businessName } = req.body;
+      const existing = await profileRepo.getProfileById(profileId);
+      if (!existing) {
+        throw new HttpError(404, `Profile not found: ${profileId}`);
+      }
+      const updated = await profileRepo.updateProfileSettings(profileId, {
+        displayName: name,
+        occupation: occupation || existing.identity?.occupation || 'FinOS Member'
+      });
+      if (graphRepo) {
+        await graphRepo.upsertUserNode({
+          profileId: existing.profileId,
+          name,
+          upiId: upiId || `${name.toLowerCase().replace(/[^a-z0-9]/g, '')}@finos`,
+          ageGroup,
+          occupation,
+          businessName
+        });
+      }
+      res.status(200).json({
+        demoOnly: true,
+        onboarded: true,
+        profile: updated
+      });
+    })
+  );
+
+  router.get(
+    '/graph/:profileId/family',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      const pid = profile?.profileId || req.params.profileId;
+      const graph = await graphRepo.getFamilyGraph(pid);
+      res.json({ demoOnly: true, ...graph });
+    })
+  );
+
+  router.post(
+    '/graph/:profileId/family',
+    validate({ params: profileParamsSchema, body: addFamilyGraphSchema }),
+    asyncHandler(async (req, res) => {
+      if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      const pid = profile?.profileId || req.params.profileId;
+      if (profile?.identity?.ageGroup === 'below_18' || profile?.identity?.controlMode === 'parental_controlled') {
+        throw new HttpError(403, 'Family graph management requires an Above 18 account');
+      }
+      const graph = await graphRepo.addFamilyMember(pid, req.body);
+      res.status(201).json({ demoOnly: true, ...graph });
+    })
+  );
+
+  router.delete(
+    '/graph/:profileId/family/:memberId',
+    asyncHandler(async (req, res) => {
+      if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      const pid = profile?.profileId || req.params.profileId;
+      const graph = await graphRepo.removeFamilyMember(pid, req.params.memberId);
+      res.json({ demoOnly: true, ...graph });
+    })
+  );
+
+  router.get(
+    '/graph/:profileId/business',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      const pid = profile?.profileId || req.params.profileId;
+      const graph = await graphRepo.getBusinessGraph(pid);
+      res.json({ demoOnly: true, ...graph });
+    })
+  );
+
+  router.post(
+    '/graph/:profileId/business/party',
+    validate({ params: profileParamsSchema, body: addBusinessPartySchema }),
+    asyncHandler(async (req, res) => {
+      if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      const pid = profile?.profileId || req.params.profileId;
+      const graph = await graphRepo.addBusinessParty(pid, req.body);
+      res.status(201).json({ demoOnly: true, ...graph });
+    })
+  );
+
+  router.post(
+    '/graph/:profileId/business/party/:partyId/settle',
+    asyncHandler(async (req, res) => {
+      if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      const pid = profile?.profileId || req.params.profileId;
+      const graph = await graphRepo.settleBusinessParty(pid, req.params.partyId);
+      res.json({ demoOnly: true, ...graph });
     })
   );
 

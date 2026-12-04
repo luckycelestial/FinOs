@@ -209,5 +209,48 @@ export const finosApi = {
       method: 'PATCH',
       body: settings
     });
+  },
+
+  onboardUser(payload) {
+    return requestJson('/auth/onboard', {
+      method: 'POST',
+      body: payload
+    });
+  },
+
+  fetchFamilyGraph(profileId) {
+    return requestJson(`/graph/${encodeURIComponent(profileId)}/family`);
+  },
+
+  addFamilyGraphMember(profileId, member) {
+    return requestJson(`/graph/${encodeURIComponent(profileId)}/family`, {
+      method: 'POST',
+      body: member
+    });
+  },
+
+  removeFamilyGraphMember(profileId, memberId) {
+    return requestJson(
+      `/graph/${encodeURIComponent(profileId)}/family/${encodeURIComponent(memberId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  fetchBusinessGraph(profileId) {
+    return requestJson(`/graph/${encodeURIComponent(profileId)}/business`);
+  },
+
+  addBusinessParty(profileId, party) {
+    return requestJson(`/graph/${encodeURIComponent(profileId)}/business/party`, {
+      method: 'POST',
+      body: party
+    });
+  },
+
+  settleBusinessParty(profileId, partyId) {
+    return requestJson(
+      `/graph/${encodeURIComponent(profileId)}/business/party/${encodeURIComponent(partyId)}/settle`,
+      { method: 'POST', body: {} }
+    );
   }
 };

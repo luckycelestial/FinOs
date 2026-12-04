@@ -1,75 +1,89 @@
-# FinOS — Adaptive Financial Experience Infrastructure (Stage 1)
+# FinOS — Adaptive Financial Operating System
 
-**FinOS** is an adaptive financial intelligence infrastructure built on top of a mock UPI payment engine. Rather than rendering static screens, FinOS evaluates each user's **Identity**, **Behaviour**, **Context**, and **Intent** through a deterministic backend **Financial Context Engine** to dynamically rank features, prioritize modules, and generate explainable financial insights.
+**FinOS** is a mobile-first, pure OLED black adaptive financial OS built around a **Financial Context Engine**, **PostgreSQL** persistent storage, and **Neo4j** relationship graphs. A user onboards once into a unified interface and accesses **Personal** (including **Savings** and **Investments**), **Family** (Neo4j household graph), **Business** (Neo4j supplier & customer network), **Insights & Forecast**, and a **UPI Scanner + Payment Flow** (supporting both safe Demo PIN simulation and live `upi://pay` intent handoff).
 
 > [!IMPORTANT]
-> **Demo Simulation Notice**
-> All balances, UPI handles, QR codes, demo PIN checks (`1234`), and context snapshots are local/demo-only simulations. FinOS **does NOT connect to real banks, real UPI networks, or payment gateways**, and never collects real banking credentials or PINs.
+> **Demo Simulation & Real UPI Handoff Notice**
+> - All simulated balances, demo PIN checks (`1234`), and mock merchants (`@mock`) run locally with zero real banking credentials.
+> - Scanning or entering a real VPA (e.g., `@okicici`, `@ybl`) enables **UPI App (Real)** handoff via `upi://pay?...` so your phone's installed UPI app (Google Pay, PhonePe, Paytm, BHIM) handles PIN entry and settlement. FinOS never touches real UPI PINs.
 
 ---
 
-## Architecture Overview
+## Key Capabilities
 
-- **Frontend (`src/`)**: React 18 + Vite + Lucide React + Vanilla CSS (`finos.css`, `mockPayment.css`).
-  - Preserves the 5-step simulated UPI flow (`QRScanner` → `AmountPage` → `PinPage` → `ProcessingPage` → `PaymentSuccess`) and integer-paise local ledger state (`src/utils/money.js`).
-  - Integrates with the backend via `src/services/finosApi.js` and `src/hooks/useFinancialContext.js`, with automatic fallback to `src/config/personaEngine.js` when the backend is unavailable.
-  - Includes a **Context Engine Inspector** (`SlidersHorizontal` icon) displaying component score breakdowns and live Pin/Unpin overrides.
-- **Backend (`backend/`)**: Node.js + Express + Zod modular monolith.
-  - Pure SDK-ready domain core in `backend/src/domain/` (`featureRegistry.js`, `contextEngine.js`, `rankingEngine.js`, `insightEngine.js`, `behaviourTracker.js`, `contextService.js`, `money.js`) with zero Express/React/browser dependencies.
-  - Replaceable repository contracts (`profileRepository.js`, `eventRepository.js`) backed by `demoDataRepository.js` for Stage 1.
-  - Versioned REST APIs under `/api/v1/*` (see [backend/API_CONTRACTS.md](backend/API_CONTRACTS.md)).
+### 1. Single-Path Onboarding & Unified Workspaces
+- **Onboarding (`OnboardingScreen.jsx`)**: Unified sign-in at `/` capturing Name, Occupation, fixed Age Group (`Above 18` or `Below 18 — Parental Guarded`), and optional Business Name, persisted to PostgreSQL and Neo4j (`POST /api/v1/auth/onboard`).
+- **Personal (`PersonalScreen` + `SavingsScreen` + `InvestmentsScreen`)**: Salary allocation, EMIs, split bills, savings goals with 1-tap `+₹` boosts, and mutual fund / SIP top-ups.
+- **Family Graph (`FamilyGraphScreen` + Neo4j)**: Interactive SVG household graph (`(:Person)-[:FAMILY_MEMBER]->(:Person)`), add/remove members (locked for Below-18 accounts), monthly allowance totals, and 1-tap allowance transfers.
+- **Business Graph (`BusinessGraphScreen` + Neo4j)**: Interactive supplier & customer network (`(:Supplier)-[:SUPPLIES_TO]->(:Business)-[:SELLS_TO]->(:Customer)`), payable/receivable totals, add parties, pay suppliers via UPI, and settle customer receivables.
+- **Profile & Governance (`ProfilePage.jsx`)**: Immutable age-tier enforcement (`403` on backend if a Below-18 account attempts to escalate to Above-18 or alter guardian limits), family & goal management, and feature pinning.
+
+### 2. Scanning, Custom Keypad & Post-Payment Flow
+- **Auto-Camera QR Scanner (`QRScanner.jsx` + `RealQrCode.jsx`)**: Opens the rear camera automatically on entry using `BarcodeDetector` + `jsQR` to decode real `upi://pay?...` QR codes, with a **Mock QR** button (`Mock QR > <Merchant>`) and **Upload QR** gallery decoder below.
+- **Custom OLED Amount Keypad (`AmountPage.jsx`)**: Built-in numeric keypad, `+₹` quick chips, **Payment Preflight Intelligence** (`POST /api/v1/payments/assess`), Below-18 parental approval gating, and a **UPI App (Real) / Demo PIN (1234)** rail toggle.
+- **Animated Paid Screen & Post-Payment Split (`PaymentSuccess.jsx`)**: Emerald ripple & stroke-draw checkmark animation, transaction receipt (`Txn ID` & `UTR`), and inline **Split This Expense** panel (`2–5 people`, per-person share, Web Share / clipboard export).
+- **Charging Stand Mode**: 180° viewport flip toggle (`RotateCw`) in the header.
+
+### 3. Backend Intelligence, Storage & Reliability
+- **PostgreSQL Persistence (`postgresRepository.js` + `schema.sql`)**: Stores profiles, transactions, behaviour events, parental approvals, and learned categorization rules (`finos` DB on Supabase PostgreSQL Docker `127.0.0.1:54322`).
+- **Neo4j Graph Store (`neo4jGraphRepository.js`)**: Stores Family & Business supplier/customer relationship graphs (`finos_neo4j` on `bolt://127.0.0.1:7687`), with automatic in-memory fallback for unit tests.
+- **IF-01 Unified Transaction History (`transactionService.js` + `TransactionHistoryModal.jsx`)**: Integer-paise math (`money.js`), strict payment lifecycle transitions (`pending`, `successful`, `failed`, `cancelled`, `reversed`, `refunded`), idempotent recording, one-time refunds, search/filters, and formula-safe CSV export.
+- **Stage 1 & Stage 2 Intelligence (`backend/src/domain/`)**: 4-dimension Context Engine (`Identity`, `Behaviour`, `Context`, `Intent`), 7/30/90-day & 13-week cash-flow forecasting + What-If simulator (`ForecastTimelineCard.jsx`), anomaly alerts (`FinancialAlertsSection.jsx`), and deterministic Financial Assistant (`AssistantModal.jsx`).
+
+---
+
+## Tech Stack
+- **Frontend**: React 18, Vite 6, Lucide React, `qrcode`, `jsqr`, `canvas-confetti`, Vanilla CSS (`src/finos.css`, `src/mockPayment.css`).
+- **Backend**: Node.js (ES Modules), Express, Zod, `pg`, `neo4j-driver`.
+- **Databases**: PostgreSQL 17 (Supabase Docker) & Neo4j 5.26.0 Docker.
 
 ---
 
 ## Running Locally
 
-### 1. Start the Backend Context Engine
+### 1. Environment & Databases
+Configure `backend/.env` (see [backend/.env.example](backend/.env.example)):
+```env
+PORT=4000
+NODE_ENV=development
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/finos
+NEO4J_URI=bolt://127.0.0.1:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=finos1234
+```
+If Neo4j isn't running yet, start it with Docker:
+```bash
+docker run -d --name finos_neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/finos1234 neo4j:5.26.0
+```
+
+### 2. Start the Backend
 ```bash
 cd backend
 npm install
-npm run dev
+npm start
 ```
-Runs at `http://localhost:4000/api/v1` (health check: `GET /api/v1/health`).
+API runs at `http://localhost:4000/api/v1` (health check: `GET /api/v1/health`, contracts: [backend/API_CONTRACTS.md](backend/API_CONTRACTS.md)).
 
-### 2. Start the Frontend
+### 3. Start the Frontend
 ```bash
 npm install
 npm run dev
 ```
-Runs at `http://localhost:5173` (or next free port).
+App runs at `http://localhost:5173` (or `5174` if `5173` is occupied).
 
-### 3. Run Tests & Production Build
+### 4. Run Tests & Production Build
 ```bash
-# Backend unit + API + integrity tests
+# Backend unit, API, preflight, IF-01 & governance tests
 cd backend && npm test
 
-# Frontend production build
+# Frontend integration, UPI parser & SSR render tests
+node --test tests/frontendIntegration.test.js
+
+# Production Vite build
 npm run build
 ```
 
 ---
 
-## IF-01 Unified Transaction History & Payment Status
-- **Standardized Transaction Model**: Integer-paise amounts, ISO 8601 timestamps, bank account IDs separated from payment sources (`finos`, `google_pay`, `phonepe`, `paytm`, `other`), and `statusHistory`.
-- **Lifecycle State Machine**: Enforces valid transitions (`initiated`, `processing`, `pending`, `successful`, `failed`, `cancelled`, `reversed`, `refunded`), single-execution balance updates, and duplicate refund prevention.
-- **Full History Explorer (`TransactionHistoryModal.jsx`)**: Search, multi-criteria filtering, sorting, date grouping, incremental pagination, calculated summary, detailed view, editable notes/categories, downloadable simulated receipts, and formula-safe CSV export.
-
-## Stage 2 Visible Financial Intelligence
-- **Payment Preflight Engine (`AmountPage.jsx` + `POST /api/v1/payments/assess`)**: Evaluates balance, category budget excess, upcoming EMI/bill commitments, parental restrictions, and statistical unusual amounts before entering PIN.
-- **Financial Future Timeline (`ForecastTimelineCard.jsx`)**: 7/30/90-day balance curves, 13-week business working capital projection, shortage date/amount alerts, and non-mutating What-If Scenario Simulator.
-- **Real-Time Parental Approvals (`/api/v1/approvals` + SSE stream)**: Shared `pending → approved → completed` approval requests bound to merchant, integer-paise amount, and `paymentIntentId` (single-use, preventing replay).
-- **Transaction Intelligence & Entity Separation (`TransactionHistoryModal.jsx`)**: Deterministic categorization, confidence/ambiguity checks, learned correction memory, and Personal/Business/Internal separation.
-- **Anomaly Detection (`FinancialAlertsSection.jsx`)**: Statistical unusual-activity alerts explicitly distinguished from fraud verdicts.
-- **Context-Aware Financial Assistant (`AssistantModal.jsx`)**: Floating assistant (`Bot`) backed by deterministic financial tools (`POST /api/v1/assistant/query`).
-
-## Dual Student Personalization Demo
-Switch to **College Student** in the top mode switcher and toggle between:
-- **Student A • Hostel**: High cafeteria & bill-split activity → prioritizes **Food Budget** and **Split Bills** above **Travel & Pass**.
-- **Student B • Day Scholar**: High metro/fuel spending & commute goals → prioritizes **Travel & Pass** above **Food Budget**.
-
-Click the **Context Engine Inspector** icon (`SlidersHorizontal`) or tap the insight banner to inspect exact scoring weights (`Persona 30%`, `Behaviour 30%`, `Urgency 25%`, `Goal 15%`), ranking reasons, and pin overrides.
-
----
-
 ## Attribution
-Frontend payment flow originally derived from and extends the educational mock UPI simulation repository (`VELU2616/G-Pay`). Upstream mock payment mechanics, audio synthesizer, and receipt generation are preserved.
+Frontend payment flow originally derived from and extends `VELU2616/G-Pay`.
