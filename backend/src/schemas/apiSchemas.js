@@ -325,3 +325,29 @@ export const refundTransactionSchema = z.object({
   mode: z.enum(['refund', 'reversal']).default('refund'),
   reason: z.string().max(160).optional()
 });
+
+export const onboardUserSchema = z.object({
+  profileId: z.string().min(1).max(64).default('professional'),
+  name: z.string().min(1).max(80),
+  upiId: z.string().min(3).max(80).optional(),
+  ageGroup: z.enum(['below_18', 'above_18']).default('above_18'),
+  occupation: z.string().max(80).optional(),
+  businessName: z.string().max(80).optional()
+});
+
+export const addFamilyGraphSchema = z.object({
+  name: z.string().min(1).max(60),
+  relationship: z.enum(['spouse', 'child', 'parent', 'sibling', 'dependent']),
+  ageGroup: z.enum(['below_18', 'above_18']).default('above_18'),
+  upiId: z.string().max(80).optional(),
+  monthlyAllowance: z.number().min(0).max(100000).default(0)
+});
+
+export const addBusinessPartySchema = z.object({
+  role: z.enum(['supplier', 'customer']),
+  name: z.string().min(1).max(80),
+  upiId: z.string().min(3).max(80),
+  category: z.string().max(60).optional(),
+  amount: z.number().min(0).max(10_000_000).default(0),
+  dueInDays: z.number().int().min(0).max(365).default(5)
+});

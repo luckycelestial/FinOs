@@ -5,7 +5,12 @@ import {
   ArrowDownLeft,
   ChevronRight,
   Bot,
-  ArrowRight
+  ArrowRight,
+  Wallet,
+  Users,
+  Briefcase,
+  TrendingUp,
+  PiggyBank
 } from 'lucide-react';
 import { formatINR } from '../utils/mockData';
 import { formatTxnDateTime, PAYMENT_SOURCE_META, STATUS_META } from '../utils/transactionModel';
@@ -42,6 +47,7 @@ export default function PersonaDashboard({
   onQuickAction,
   onStartScan,
   onOpenInsights,
+  onOpenSpace,
   onTriggerPayment,
   onBoostGoal,
   onResolveApproval,
@@ -283,39 +289,66 @@ export default function PersonaDashboard({
           </div>
         )}
 
-        {/* Bills & Shortcuts: 4 Dark #161618 Icon Tiles + More -> */}
+        {/* Dedicated Spaces: Personal, Family (Neo4j), Business (Neo4j), Investments + Savings */}
         <section>
           <div className="finos-upi-section-head">
-            <h2>Shortcuts &amp; Bills</h2>
+            <h2>Your Spaces</h2>
           </div>
 
           <div className="finos-tile-actions-grid">
-            {orderedModules.slice(0, 4).map((mod, idx) => (
-              <button
-                key={mod.id}
-                type="button"
-                className="finos-tile-action-item"
-                onClick={() => handleShortcutModule(mod.id)}
-              >
-                <span
-                  className="finos-dark-square-icon"
-                  style={{ '--tile-color': tileAccents[idx % tileAccents.length] }}
-                >
-                  <PersonaIcon name={mod.icon} size={21} />
-                </span>
-                <span className="finos-circle-label">{mod.title}</span>
-              </button>
-            ))}
+            <button
+              type="button"
+              className="finos-tile-action-item"
+              onClick={() => onOpenSpace?.('personal')}
+            >
+              <span className="finos-dark-square-icon" style={{ '--tile-color': '#38bdf8' }}>
+                <Wallet size={21} />
+              </span>
+              <span className="finos-circle-label">Personal</span>
+            </button>
+
+            <button
+              type="button"
+              className="finos-tile-action-item"
+              onClick={() => onOpenSpace?.('family')}
+            >
+              <span className="finos-dark-square-icon" style={{ '--tile-color': '#a78bfa' }}>
+                <Users size={21} />
+              </span>
+              <span className="finos-circle-label">Family</span>
+            </button>
+
+            <button
+              type="button"
+              className="finos-tile-action-item"
+              onClick={() => onOpenSpace?.('business')}
+            >
+              <span className="finos-dark-square-icon" style={{ '--tile-color': '#22d3ee' }}>
+                <Briefcase size={21} />
+              </span>
+              <span className="finos-circle-label">Business</span>
+            </button>
+
+            <button
+              type="button"
+              className="finos-tile-action-item"
+              onClick={() => onOpenSpace?.('investments')}
+            >
+              <span className="finos-dark-square-icon" style={{ '--tile-color': '#34d399' }}>
+                <TrendingUp size={21} />
+              </span>
+              <span className="finos-circle-label">Investments</span>
+            </button>
           </div>
 
           <div className="finos-more-strip-row">
             <button
               type="button"
               className="finos-more-strip-info"
-              onClick={onOpenAssistant}
+              onClick={() => onOpenSpace?.('savings')}
             >
-              <span>Ask assistant about your balance &amp; goals</span>
-              <Bot size={15} style={{ color: personaConfig.theme.accent, flexShrink: 0 }} />
+              <span>Personal Savings &amp; Goals</span>
+              <PiggyBank size={15} style={{ color: '#34d399', flexShrink: 0 }} />
             </button>
             <button
               type="button"

@@ -9,6 +9,10 @@ import {
   PostgresFinosRepository,
   PostgresEventRepository
 } from './repositories/postgresRepository.js';
+import {
+  Neo4jGraphRepository,
+  InMemoryGraphRepository
+} from './repositories/neo4jGraphRepository.js';
 import { DemoFinancialProvider } from './providers/demoFinancialProvider.js';
 import { createV1Router } from './routes/v1Routes.js';
 import { demoGuard } from './middleware/demoGuard.js';
@@ -18,6 +22,7 @@ export function createApp(overrides = {}) {
   const config = overrides.env || env;
   const profileRepo = overrides.profileRepo || new InMemoryDemoRepository();
   const eventRepo = overrides.eventRepo || new InMemoryEventRepository(profileRepo);
+  const graphRepo = overrides.graphRepo || new InMemoryGraphRepository();
   const financialProvider =
     overrides.financialProvider || new DemoFinancialProvider(profileRepo, eventRepo);
 
@@ -37,7 +42,7 @@ export function createApp(overrides = {}) {
         }
         return callback(new Error(`Origin not allowed by CORS: ${origin}`));
       },
-      methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type']
     })
   );
@@ -50,6 +55,7 @@ export function createApp(overrides = {}) {
     createV1Router({
       profileRepo,
       eventRepo,
+      graphRepo,
       financialProvider,
       configVersion: config.CONFIG_VERSION
     })
@@ -58,21 +64,42 @@ export function createApp(overrides = {}) {
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, profileRepo, eventRepo, financialProvider };
+  return { app, profileRepo, eventRepo, graphRepo, financialProvider };
 }
 
 export async function createConfiguredApp(overrides = {}) {
   const config = overrides.env || env;
-  if (config.DATABASE_URL && !overrides.profileRepo) {
+  let profileRepo = overrides.profileRepo;
+  let eventRepo = overrides.eventRepo;
+  let graphRepo = overrides.graphRepo;
+
+  if (config.DATABASE_URL && !profileRepo) {
     const pgRepo = new PostgresFinosRepository(config.DATABASE_URL);
     await pgRepo.initAndSeedIfEmpty();
-    const pgEvents = new PostgresEventRepository(pgRepo);
-    return createApp({
-      ...overrides,
-      env: config,
-      profileRepo: pgRepo,
-      eventRepo: pgEvents
-    });
+    profileRepo = pgRepo;
+    eventRepo = new PostgresEventRepository(pgRepo);
   }
-  return createApp(overrides);
+
+  if (config.NEO4J_URI && config.NEO4J_PASSWORD && !graphRepo) {
+    try {
+      const neoRepo = new Neo4jGraphRepository(
+        config.NEO4J_URI,
+        config.NEO4J_USER || 'neo4j',
+        config.NEO4J_PASSWORD
+      );
+      await neoRepo.initAndSeedIfEmpty();
+      graphRepo = neoRepo;
+    } catch (err) {
+      console.warn('[FinOS] Neo4j unavailable, using in-memory graph fallback:', err.message);
+      graphRepo = new InMemoryGraphRepository();
+    }
+  }
+
+  return createApp({
+    ...overrides,
+    env: config,
+    profileRepo,
+    eventRepo,
+    graphRepo
+  });
 }
