@@ -237,52 +237,35 @@ export default function AmountPage({
   const isBlocked = Boolean(assessment && !assessment.allowedToProceed);
 
   return (
-    <div className="amount-page-container">
-      <div className="page-header-nav">
-        <button className="back-btn" onClick={onBack} aria-label="Go back to scanner">
+    <div className="amount-page-container oled-flow-screen">
+      {/* Minimal Real-UPI Top Bar with Receiver Identity */}
+      <div className="oled-flow-header">
+        <button type="button" className="oled-back-btn" onClick={onBack} aria-label="Go back">
           <ArrowLeft size={20} />
         </button>
-        <div className="header-title-wrapper">
-          <span className="header-title">Payment Details</span>
-          <span className="header-subtitle">Step 2 of 4</span>
+        <div
+          className="oled-mini-avatar"
+          style={{ background: merchant.avatarBg || 'var(--persona-accent, #7c3aed)' }}
+        >
+          {merchant.initial || merchant.name?.charAt(0) || 'M'}
         </div>
-        <div className="header-mock-tag">
-          <Lock size={12} />
-          <span>Demo Mode</span>
+        <div className="oled-header-text">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <span className="oled-header-title">{merchant.name}</span>
+            <ShieldCheck size={14} style={{ color: '#22c55e', flexShrink: 0 }} />
+          </div>
+          <span className="oled-header-sub">
+            {merchant.upiId}
+            {merchant.category ? ` · ${merchant.category}` : ''}
+          </span>
         </div>
       </div>
 
-      <DemoDisclaimerBadge compact={true} />
-
-      <form onSubmit={handleSubmit} className="amount-form">
-        {/* Receiver Details Card */}
-        <div className="receiver-card">
-          <div
-            className="receiver-avatar"
-            style={{ background: merchant.avatarBg || '#10b981' }}
-          >
-            {merchant.initial || merchant.name?.charAt(0) || 'M'}
-          </div>
-          <div className="receiver-details">
-            <div className="receiver-name-row">
-              <span className="receiver-name">{merchant.name}</span>
-              <span className="verified-pill">
-                <ShieldCheck size={12} />
-                <span>Verified Mock</span>
-              </span>
-            </div>
-            <span className="receiver-upi">{merchant.upiId}</span>
-            {merchant.category && (
-              <span className="receiver-category-tag">{merchant.category}</span>
-            )}
-          </div>
-        </div>
-
-        {/* Amount Input Section */}
-        <div className="amount-input-card">
-          <label className="amount-label">Enter Amount to Pay (Demo)</label>
-          <div className="amount-input-row">
-            <span className="currency-symbol">₹</span>
+      <form onSubmit={handleSubmit} className="oled-amount-form">
+        {/* Centered Amount Hero Directly on #000000 Black */}
+        <div className="oled-amount-center">
+          <div className="oled-amount-entry-row">
+            <span className="oled-currency-sign">₹</span>
             <input
               ref={inputRef}
               type="text"
@@ -290,108 +273,87 @@ export default function AmountPage({
               placeholder="0"
               value={amount}
               onChange={handleAmountChange}
-              className="amount-big-input"
+              className="oled-amount-input"
               autoComplete="off"
               readOnly={Boolean(merchant?.boundApproval)}
             />
           </div>
 
           {error && (
-            <div className="amount-error-message">
-              <AlertCircle size={15} />
+            <div className="oled-inline-error">
+              <AlertCircle size={14} />
               <span>{error}</span>
             </div>
           )}
 
           {!merchant?.boundApproval && (
-            <div className="quick-chips-wrapper">
-              <span className="chips-label">Quick Add:</span>
-              <div className="quick-chips-list">
-                {quickAmounts.map((val) => (
-                  <button
-                    key={val}
-                    type="button"
-                    className="quick-chip-btn"
-                    onClick={() => handleQuickAdd(val)}
-                  >
-                    +₹{val}
-                  </button>
-                ))}
-              </div>
+            <div className="oled-chips-row">
+              {quickAmounts.map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  className="oled-amount-chip"
+                  onClick={() => handleQuickAdd(val)}
+                >
+                  +₹{val}
+                </button>
+              ))}
             </div>
           )}
+
+          <div className="oled-note-box">
+            <MessageSquare size={15} style={{ color: '#71717a', flexShrink: 0 }} />
+            <input
+              type="text"
+              placeholder="Add a note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="oled-note-input"
+              maxLength={60}
+            />
+          </div>
         </div>
 
-        {/* Intelligent Payment Preflight Assessment Card */}
+        {/* Context-Aware Preflight Checks */}
         {(assessLoading || visibleChecks.length > 0) && (
-          <div
-            style={{
-              background: '#161b26',
-              border: '1px solid #262e40',
-              borderRadius: '14px',
-              padding: '0.75rem 0.85rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.45rem'
-            }}
-          >
+          <div className="oled-preflight-card">
             <div className="finos-row-between">
-              <span
-                style={{
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  color: '#f8fafc',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5
-                }}
-              >
-                <Sparkles size={13} style={{ color: 'var(--primary)' }} />
-                <span>Payment Preflight Intelligence</span>
+              <span className="oled-preflight-title">
+                <Sparkles size={13} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+                <span>Payment Check</span>
               </span>
               {assessment?.summary && (
-                <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>
                   After: ₹{formatINR(fromPaise(assessment.summary.postPaymentBalancePaise))}
                 </span>
               )}
             </div>
 
             {assessLoading && visibleChecks.length === 0 ? (
-              <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                Evaluating budget, commitments &amp; rules...
-              </span>
+              <span style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>Checking balance &amp; limits...</span>
             ) : (
               visibleChecks.map((chk) => {
                 const isBlocking = chk.level === 'blocking';
                 const isWarning = chk.level === 'warning';
-                const bg = isBlocking ? '#331418' : isWarning ? '#291e0b' : '#0d3326';
-                const border = isBlocking ? '#5c2128' : isWarning ? '#593e12' : '#165942';
-                const textColor = isBlocking ? '#fca5a5' : isWarning ? '#fde68a' : '#a7f3d0';
+                const border = isBlocking ? '#ef4444' : isWarning ? '#f59e0b' : '#22c55e';
+                const textColor = isBlocking ? '#fca5a5' : isWarning ? '#fde68a' : '#86efac';
 
                 return (
                   <div
                     key={chk.id}
-                    style={{
-                      background: bg,
-                      border: `1px solid ${border}`,
-                      borderRadius: '10px',
-                      padding: '0.55rem 0.65rem',
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      justifyContent: 'space-between',
-                      gap: '0.5rem'
-                    }}
+                    className="oled-preflight-item"
+                    style={{ borderLeft: `3px solid ${border}` }}
                   >
                     <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'flex-start' }}>
                       {isBlocking ? (
-                        <AlertCircle size={14} style={{ color: '#f87171', marginTop: 2, flexShrink: 0 }} />
+                        <AlertCircle size={14} style={{ color: '#ef4444', marginTop: 2, flexShrink: 0 }} />
                       ) : isWarning ? (
-                        <AlertTriangle size={14} style={{ color: '#fbbf24', marginTop: 2, flexShrink: 0 }} />
+                        <AlertTriangle size={14} style={{ color: '#f59e0b', marginTop: 2, flexShrink: 0 }} />
                       ) : (
-                        <Check size={14} style={{ color: '#34d399', marginTop: 2, flexShrink: 0 }} />
+                        <Check size={14} style={{ color: '#22c55e', marginTop: 2, flexShrink: 0 }} />
                       )}
                       <div>
-                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#f8fafc' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#ffffff' }}>
                           {chk.title}
                         </div>
                         <div style={{ fontSize: '0.7rem', color: textColor, lineHeight: 1.35 }}>
@@ -417,110 +379,73 @@ export default function AmountPage({
           </div>
         )}
 
-        {/* Optional Note Field */}
-        <div className="note-input-wrapper">
-          <MessageSquare size={16} className="note-icon" />
-          <input
-            type="text"
-            placeholder="Add a note or remarks (optional demo note)..."
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            className="note-input"
-            maxLength={60}
-          />
-        </div>
+        {/* Bottom Docked Debit Bank + Pay Button */}
+        <div className="oled-pay-dock">
+          <div className="oled-bank-row">
+            <div className="oled-bank-icon">
+              <Building2 size={17} />
+            </div>
+            <div className="bank-info">
+              {bankAccounts.length > 1 ? (
+                <select
+                  aria-label="Select bank account"
+                  value={selectedBank.bankAccountId}
+                  onChange={(e) => setSelectedBankId(e.target.value)}
+                  className="oled-bank-select"
+                >
+                  {bankAccounts.map((b) => (
+                    <option key={b.bankAccountId} value={b.bankAccountId}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="bank-name-row">
+                  <span className="bank-name">{payerProfile.bankName}</span>
+                  <span className="account-masked">{payerProfile.accountNumberMasked}</span>
+                </div>
+              )}
+              <span className="demo-balance-text">
+                Balance: <strong>₹{formatINR(userBalance)}</strong>
+              </span>
+            </div>
+            <Check size={16} style={{ color: '#22c55e', flexShrink: 0 }} />
+          </div>
 
-        {/* Mock Payer Account Selector */}
-        <div className="payer-account-card">
-          <div className="bank-logo-icon">
-            <Building2 size={20} />
-          </div>
-          <div className="bank-info">
-            {bankAccounts.length > 1 ? (
-              <select
-                aria-label="Select bank account"
-                value={selectedBank.bankAccountId}
-                onChange={(e) => setSelectedBankId(e.target.value)}
-                style={{
-                  background: '#171d2b',
-                  color: '#f8fafc',
-                  border: '1px solid #2f384e',
-                  borderRadius: '6px',
-                  padding: '0.22rem 0.4rem',
-                  fontSize: '0.76rem',
-                  fontWeight: 600,
-                  marginBottom: 2
-                }}
-              >
-                {bankAccounts.map((b) => (
-                  <option key={b.bankAccountId} value={b.bankAccountId}>
-                    {b.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="bank-name-row">
-                <span className="bank-name">{payerProfile.bankName}</span>
-                <span className="account-masked">{payerProfile.accountNumberMasked}</span>
-              </div>
-            )}
-            <span className="demo-balance-text">
-              Demo Balance: <strong>₹{formatINR(userBalance)}</strong>
-            </span>
-          </div>
-          <div className="bank-check-icon">
-            <Check size={16} />
-          </div>
-        </div>
-
-        {/* Continue / Request Approval CTA */}
-        <div className="amount-action-footer">
           {isBlockedByApproval && (!matchedApproval || matchedApproval.status !== 'approved') ? (
             matchedApproval?.status === 'pending' ? (
-              <button
-                type="button"
-                className="btn btn-secondary btn-large"
-                disabled
-              >
-                <Lock size={16} />
-                <span>Waiting for Parent Approval in Parent Mode...</span>
+              <button type="button" className="oled-secondary-cta" disabled>
+                <Lock size={15} />
+                <span>Waiting for Parent Approval...</span>
               </button>
             ) : (
               <button
                 type="button"
-                className="btn btn-primary btn-large"
+                className="oled-primary-cta"
                 onClick={handleRequestApproval}
                 disabled={requestingApproval || !amount || parseFloat(amount) <= 0}
               >
-                <Send size={16} />
+                <Send size={15} />
                 <span>
                   {requestingApproval
                     ? 'Sending Request...'
-                    : `Request Parent Approval (₹${amount ? formatINR(amount) : '0.00'})`}
+                    : `Request Approval (₹${amount ? formatINR(amount) : '0'})`}
                 </span>
               </button>
             )
           ) : (
             <button
               type="submit"
-              className="btn btn-primary btn-glow btn-large"
+              className="oled-primary-cta"
               disabled={!amount || parseFloat(amount) <= 0 || isBlocked}
             >
               <span>
                 {matchedApproval?.status === 'approved'
-                  ? `Authorized • Pay ₹${amount ? formatINR(amount) : '0.00'}`
-                  : `Proceed to Pay ₹${amount ? formatINR(amount) : '0.00'}`}
+                  ? `Approved · Pay ₹${amount ? formatINR(amount) : '0'}`
+                  : `Pay ₹${amount ? formatINR(amount) : '0'}`}
               </span>
-              <Sparkles size={18} />
             </button>
           )}
-
-          <p className="footer-secure-notice">
-            <Lock size={12} />
-            {isBlockedByApproval
-              ? 'Switch to Parent Mode to approve or decline this request'
-              : 'Next step: Enter 4-digit Demo UPI PIN (1234)'}
-          </p>
         </div>
       </form>
     </div>

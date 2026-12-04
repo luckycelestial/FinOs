@@ -3,37 +3,37 @@
    ========================================================================== */
 
 :root {
-  --bg-app: #0b0f19;
-  --bg-surface: #111827;
-  --bg-card: #1e293b;
-  --bg-card-hover: #273549;
-  --bg-input: #0f172a;
-  
-  --primary: #10b981;
-  --primary-hover: #059669;
-  --primary-glow: rgba(16, 185, 129, 0.35);
-  
+  --bg-app: #000000;
+  --bg-surface: #000000;
+  --bg-card: #141416;
+  --bg-card-hover: #1c1c20;
+  --bg-input: #0e0e10;
+
+  --primary: #7c3aed;
+  --primary-hover: #6d28d9;
+  --primary-glow: rgba(124, 58, 237, 0.25);
+
   --accent-blue: #3b82f6;
   --accent-purple: #8b5cf6;
   --accent-amber: #f59e0b;
   --accent-red: #ef4444;
-  
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
-  
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-active: rgba(16, 185, 129, 0.5);
-  --border-focus: #3b82f6;
-  
+
+  --text-main: #ffffff;
+  --text-muted: #a1a1aa;
+  --text-dim: #71717a;
+
+  --border-subtle: #242429;
+  --border-active: #52525b;
+  --border-focus: #8b5cf6;
+
   --radius-sm: 8px;
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-full: 9999px;
-  
-  --shadow-card: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
-  --shadow-glow: 0 0 25px rgba(16, 185, 129, 0.25);
-  --shadow-phone: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 0 10px #1e293b;
+
+  --shadow-card: 0 10px 25px -5px rgba(0, 0, 0, 0.7);
+  --shadow-glow: 0 0 25px rgba(0, 0, 0, 0.5);
+  --shadow-phone: 0 25px 50px -12px rgba(0, 0, 0, 0.85), 0 0 0 10px #141416;
 
   --font-main: 'Inter', system-ui, -apple-system, sans-serif;
   --font-display: 'Outfit', var(--font-main);
@@ -50,16 +50,13 @@
 
 body {
   font-family: var(--font-main);
-  background-color: var(--bg-app);
+  background-color: #000000;
   color: var(--text-main);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
   line-height: 1.5;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.08) 0px, transparent 50%);
 }
 
 button, input {

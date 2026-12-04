@@ -1687,11 +1687,565 @@
   gap: 0.3rem;
   padding: 0.45rem 0.65rem;
   border-radius: 9px;
-  background: #192133;
-  border: 1px solid #2a344d;
-  color: #e2e8f0;
+  background: #1a1a1f;
+  border: 1px solid #2c2c33;
+  color: #f4f4f5;
   font-size: 0.72rem;
   font-weight: 600;
   text-decoration: none;
   flex-shrink: 0;
+}
+
+/* =====================================================================
+   OLED Black Scanner, Amount, PIN, Processing & Success Screens
+   ===================================================================== */
+.oled-flow-screen {
+  flex: 1;
+  min-height: 100%;
+  background: #000000;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 1rem 1.25rem;
+  gap: 0.9rem;
+}
+
+.oled-flow-header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.oled-back-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #141416;
+  border: 1px solid #242429;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.oled-mini-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.oled-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.oled-header-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oled-header-sub {
+  display: block;
+  font-size: 0.72rem;
+  color: #a1a1aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oled-segmented-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  background: #141416;
+  border: 1px solid #242429;
+  border-radius: 12px;
+  padding: 0.28rem;
+}
+
+.oled-seg-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.48rem 0.4rem;
+  border-radius: 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #a1a1aa;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.oled-seg-tab.active {
+  background: var(--persona-accent, #7c3aed);
+  color: #ffffff;
+}
+
+.oled-viewfinder-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 0.92;
+  max-height: 290px;
+  border-radius: 20px;
+  background: #0a0a0c;
+  border: 1px solid #242429;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oled-qr-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  z-index: 2;
+}
+
+.oled-real-qr-frame {
+  background: #ffffff;
+  padding: 10px;
+  border-radius: 16px;
+}
+
+.oled-qr-meta {
+  text-align: center;
+}
+
+.oled-qr-meta strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #ffffff;
+}
+
+.oled-qr-meta span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: #a1a1aa;
+}
+
+.oled-qr-picker-strip {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.15rem 0;
+}
+
+.oled-qr-picker-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.oled-qr-picker-btn {
+  flex: 0 0 auto;
+  padding: 0.38rem 0.75rem;
+  border-radius: 999px;
+  background: #141416;
+  border: 1px solid #242429;
+  color: #a1a1aa;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+
+.oled-qr-picker-btn.active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.oled-merchant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.oled-merchant-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.78rem 0.85rem;
+  background: #141416;
+  border: 1px solid #242429;
+  border-radius: 14px;
+  text-align: left;
+  color: #ffffff;
+}
+
+.oled-text-input {
+  width: 100%;
+  background: #141416;
+  border: 1px solid #27272d;
+  border-radius: 12px;
+  padding: 0.72rem 0.85rem;
+  color: #ffffff;
+  font-size: 0.88rem;
+}
+
+.oled-custom-qr-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.85rem;
+  background: #141416;
+  border: 1px solid #242429;
+  border-radius: 14px;
+}
+
+.oled-primary-cta {
+  width: 100%;
+  padding: 0.88rem 1rem;
+  border-radius: 14px;
+  background: var(--persona-accent, #7c3aed);
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.oled-primary-cta:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.oled-secondary-cta {
+  width: 100%;
+  padding: 0.82rem 1rem;
+  border-radius: 14px;
+  background: #141416;
+  border: 1px solid #27272d;
+  color: #f4f4f5;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+/* OLED Amount Entry Screen */
+.oled-amount-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.9rem;
+}
+
+.oled-amount-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  padding: 0.5rem 0;
+}
+
+.oled-amount-entry-row {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.oled-currency-sign {
+  font-family: var(--font-display);
+  font-size: 2.1rem;
+  font-weight: 700;
+  color: #a1a1aa;
+}
+
+.oled-amount-input {
+  width: 170px;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: var(--font-display);
+  font-size: 2.85rem;
+  font-weight: 800;
+  color: #ffffff;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.oled-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.oled-amount-chip {
+  padding: 0.36rem 0.72rem;
+  border-radius: 999px;
+  background: #141416;
+  border: 1px solid #27272d;
+  color: #e4e4e7;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.oled-note-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #141416;
+  border: 1px solid #242429;
+  border-radius: 12px;
+  padding: 0.55rem 0.85rem;
+  width: 100%;
+  max-width: 280px;
+}
+
+.oled-note-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-size: 0.8rem;
+}
+
+.oled-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #fca5a5;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.oled-preflight-card {
+  background: #141416;
+  border: 1px solid #242429;
+  border-radius: 14px;
+  padding: 0.72rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.oled-preflight-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.oled-preflight-item {
+  background: #0c0c0e;
+  border: 1px solid #222226;
+  border-radius: 10px;
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.oled-pay-dock {
+  background: #101012;
+  border: 1px solid #222226;
+  border-radius: 18px;
+  padding: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.oled-bank-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.oled-bank-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #1a1a1f;
+  color: var(--persona-accent, #8b5cf6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.oled-bank-select {
+  background: #18181c;
+  color: #ffffff;
+  border: 1px solid #2c2c34;
+  border-radius: 8px;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+/* OLED PIN Screen */
+.oled-pin-summary {
+  background: #141416;
+  border: 1px solid #242429;
+  border-radius: 14px;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.oled-pin-slot {
+  width: 48px;
+  height: 52px;
+  background: #141416;
+  border: 1px solid #27272d;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oled-pin-slot.active {
+  border-color: var(--persona-accent, #8b5cf6);
+}
+
+.oled-keypad {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  background: #08080a;
+  padding-top: 0.5rem;
+}
+
+.oled-key {
+  flex: 1;
+  height: 52px;
+  border-radius: 12px;
+  background: #141416;
+  border: 1px solid #222227;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oled-key.key-fn {
+  background: #0c0c0e;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #a1a1aa;
+}
+
+/* OLED Processing & Success */
+.oled-processing-card {
+  margin: auto 0;
+  background: #0e0e10;
+  border: 1px solid #242429;
+  border-radius: 20px;
+  padding: 1.5rem 1.15rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.oled-success-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.4rem;
+  padding: 0.8rem 0 0.2rem;
+}
+
+.oled-success-check {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #16a34a;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.25rem;
+}
+
+.oled-success-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #4ade80;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.oled-success-amount {
+  font-family: var(--font-display);
+  font-size: 2.35rem;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.oled-success-payee {
+  font-size: 0.84rem;
+  color: #d4d4d8;
+}
+
+.oled-receipt-card {
+  background: #141416;
+  border: 1px solid #242429;
+  border-radius: 16px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.oled-receipt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e4e4e7;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid #222227;
+}
+
+.oled-success-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.oled-modal-sheet {
+  background: #0e0e10 !important;
+  border-color: #242429 !important;
 }
