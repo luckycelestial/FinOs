@@ -23,6 +23,7 @@ export default function DynamicPersonaModules({
   profileOverrides,
   rankingExplanations,
   approvals = [],
+  showRankingMeta = true,
   onTogglePin,
   onTriggerPayment,
   onBoostGoal,
@@ -753,12 +754,12 @@ export default function DynamicPersonaModules({
               <div>
                 <h3 className="finos-module-title">{mod.title}</h3>
                 <p className="finos-module-subtitle">
-                  {exp?.reason || mod.subtitle}
+                  {showRankingMeta ? exp?.reason || mod.subtitle : mod.subtitle}
                 </p>
               </div>
             </div>
 
-            {exp && (
+            {showRankingMeta && exp && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                 <span
                   className="finos-item-meta"

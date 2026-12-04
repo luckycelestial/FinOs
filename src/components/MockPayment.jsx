@@ -2,16 +2,15 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Volume2,
   VolumeX,
-  ShieldCheck,
+  HelpCircle,
   Home,
   ScanLine,
   Sparkles,
-  Receipt,
+  Clock,
   User,
   QrCode,
   CheckCircle2,
   RotateCw,
-  Bot,
   ArrowUpRight,
   Database
 } from 'lucide-react';
@@ -1400,9 +1399,25 @@ export default function MockPayment() {
                   <>
                     <div className="finos-app-header">
                       <div className="finos-mode-title-group">
-                        <h1 className="finos-mode-title">
-                          {navTab === 'profile' ? 'Profile & Controls' : personaConfig.modeTitle}
-                        </h1>
+                        <button
+                          type="button"
+                          className="finos-header-avatar-btn"
+                          onClick={() => setIsReceiveOpen(true)}
+                          title="Your Receive QR"
+                        >
+                          {(effectivePayerProfile.name || 'F').slice(0, 1).toUpperCase()}
+                          <span className="finos-header-qr-mini">
+                            <QrCode size={9} />
+                          </span>
+                        </button>
+                        <div>
+                          <h1 className="finos-mode-title">
+                            {navTab === 'profile' ? 'Profile & Controls' : personaConfig.modeTitle}
+                          </h1>
+                          <span className="finos-mode-sub-tiny">
+                            {effectivePayerProfile.name}
+                          </span>
+                        </div>
                       </div>
                       <div className="finos-app-header-icons">
                         <button
@@ -1425,18 +1440,10 @@ export default function MockPayment() {
                         <button
                           type="button"
                           className="finos-icon-circle-btn"
-                          onClick={() => setIsReceiveOpen(true)}
-                          title="Receive QR"
-                        >
-                          <QrCode size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="finos-icon-circle-btn"
                           onClick={() => setIsSecurityOpen(true)}
-                          title="Security Controls"
+                          title="Security & App Controls"
                         >
-                          <ShieldCheck size={15} />
+                          <HelpCircle size={16} />
                         </button>
                       </div>
                     </div>
@@ -1468,6 +1475,8 @@ export default function MockPayment() {
                         approvals={approvals}
                         forecastRefreshKey={forecastRefreshKey}
                         onQuickAction={handleQuickAction}
+                        onStartScan={handleStartScan}
+                        onOpenInsights={() => setNavTab('insights')}
                         onTriggerPayment={handleTriggerModulePayment}
                         onBoostGoal={handleBoostGoal}
                         onResolveApproval={handleResolveApproval}
@@ -1541,89 +1550,63 @@ export default function MockPayment() {
           </div>
 
           {!isLauncherRoute && paymentStep === 'idle' && (
-            <>
+            <nav className="finos-bottom-nav" aria-label="Primary app navigation">
               <button
                 type="button"
-                onClick={() => setIsAssistantOpen(true)}
-                aria-label="Open FinOS Financial Assistant"
-                title="Ask FinOS Financial Assistant"
-                style={{
-                  position: 'absolute',
-                  bottom: '74px',
-                  right: '14px',
-                  zIndex: 115,
-                  width: 44,
-                  height: 44,
-                  borderRadius: '13px',
-                  background: personaConfig.theme.accent,
-                  color: '#ffffff',
-                  border: '1px solid #2f384e',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 8px 20px #000000'
-                }}
+                className={`finos-nav-tab ${navTab === 'home' ? 'active' : ''}`}
+                onClick={() => setNavTab('home')}
               >
-                <Bot size={20} />
+                <span className="finos-nav-icon-pill">
+                  <Home size={19} />
+                </span>
+                <span>Home</span>
               </button>
 
-              <nav className="finos-bottom-nav" aria-label="Primary app navigation">
-                <button
-                  type="button"
-                  className={`finos-nav-tab ${navTab === 'home' ? 'active' : ''}`}
-                  onClick={() => setNavTab('home')}
-                >
-                  <span className="finos-nav-icon-pill">
-                    <Home size={18} />
-                  </span>
-                  <span>Home</span>
-                </button>
+              <button
+                type="button"
+                className={`finos-nav-tab ${navTab === 'insights' ? 'active' : ''}`}
+                onClick={() => setNavTab('insights')}
+              >
+                <span className="finos-nav-icon-pill">
+                  <Sparkles size={19} />
+                </span>
+                <span>Insights</span>
+              </button>
 
-                <button
-                  type="button"
-                  className="finos-nav-tab"
-                  onClick={handleStartScan}
-                >
-                  <span className="finos-nav-icon-pill">
-                    <ScanLine size={18} />
-                  </span>
-                  <span>Scan &amp; Pay</span>
-                </button>
+              <button
+                type="button"
+                className="finos-nav-qr-slot"
+                onClick={handleStartScan}
+                aria-label="Scan and Pay"
+                title="Scan & Pay"
+              >
+                <span className="finos-nav-qr-circle">
+                  <ScanLine size={22} />
+                </span>
+              </button>
 
-                <button
-                  type="button"
-                  className={`finos-nav-tab ${navTab === 'insights' ? 'active' : ''}`}
-                  onClick={() => setNavTab('insights')}
-                >
-                  <span className="finos-nav-icon-pill">
-                    <Sparkles size={18} />
-                  </span>
-                  <span>Insights</span>
-                </button>
+              <button
+                type="button"
+                className="finos-nav-tab"
+                onClick={() => setIsHistoryOpen(true)}
+              >
+                <span className="finos-nav-icon-pill">
+                  <Clock size={19} />
+                </span>
+                <span>History</span>
+              </button>
 
-                <button
-                  type="button"
-                  className="finos-nav-tab"
-                  onClick={() => setIsHistoryOpen(true)}
-                >
-                  <span className="finos-nav-icon-pill">
-                    <Receipt size={18} />
-                  </span>
-                  <span>Activity</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`finos-nav-tab ${navTab === 'profile' ? 'active' : ''}`}
-                  onClick={() => setNavTab('profile')}
-                >
-                  <span className="finos-nav-icon-pill">
-                    <User size={18} />
-                  </span>
-                  <span>Profile</span>
-                </button>
-              </nav>
-            </>
+              <button
+                type="button"
+                className={`finos-nav-tab ${navTab === 'profile' ? 'active' : ''}`}
+                onClick={() => setNavTab('profile')}
+              >
+                <span className="finos-nav-icon-pill">
+                  <User size={19} />
+                </span>
+                <span>Profile</span>
+              </button>
+            </nav>
           )}
 
           <div className="phone-home-indicator-bar">
