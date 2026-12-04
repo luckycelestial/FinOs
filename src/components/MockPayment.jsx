@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -7,27 +7,40 @@ import {
   ScanLine,
   Sparkles,
   Receipt,
+  User,
   QrCode,
   CheckCircle2,
-  RotateCw
+  RotateCw,
+  Bot,
+  ArrowUpRight,
+  Database
 } from 'lucide-react';
 import {
-  PERSONA_ORDER,
   PERSONA_CONFIGS,
+  STUDENT_DEMO_PROFILES,
   getPersonaConfig
 } from '../config/personaEngine';
 import {
   generateDemoTxnId,
   generateDemoUtr,
-  getFormattedDateTime,
   formatINR
 } from '../utils/mockData';
+import { toPaise, fromPaise, subtractPaise, addPaise } from '../utils/money';
+import {
+  normalizeClientTransaction,
+  BANK_ACCOUNTS_BY_PROFILE
+} from '../utils/transactionModel';
 import { soundFx } from '../utils/audio';
+import { finosApi } from '../services/finosApi';
+import { useFinancialContext } from '../hooks/useFinancialContext';
+import { useApprovalsSync } from '../hooks/useApprovalsSync';
 
-import PersonaSwitcher from './PersonaSwitcher';
+import { ProfilePage } from './ProfilePage';
 import PersonaDashboard from './PersonaDashboard';
 import ReceiveMoneyModal from './ReceiveMoneyModal';
 import SecurityControlsModal from './SecurityControlsModal';
+import ContextDebugModal from './ContextDebugModal';
+import AssistantModal from './AssistantModal';
 import QRScanner from './QRScanner';
 import AmountPage from './AmountPage';
 import PinPage from './PinPage';
@@ -35,33 +48,111 @@ import ProcessingPage from './ProcessingPage';
 import PaymentSuccess from './PaymentSuccess';
 import TransactionHistoryModal from './TransactionHistoryModal';
 
-const STORAGE_KEY_LEDGERS = 'finos_persona_ledgers_v1';
-const STORAGE_KEY_PERSONA = 'finos_active_persona_v1';
+const STORAGE_KEY_LEDGERS = 'finos_profile_ledgers_v3';
+const STORAGE_KEY_STUDENT_PROFILE = 'finos_active_student_profile_v1';
 
-function buildInitialLedgers() {
-  const map = {};
-  PERSONA_ORDER.forEach((id) => {
-    const cfg = PERSONA_CONFIGS[id];
-    map[id] = {
-      balance: cfg.profile.initialBalance,
-      transactions: cfg.initialTransactions.map((t) => ({ ...t, idSeeded: true })),
+const APP_PATH_ROUTES = [
+  { slug: 'teen', personaId: 'teenager', label: 'FinOS Teen', accent: '#14b8a6', desc: 'Guardian-supervised payments, spending cap & savings goals' },
+  { slug: 'student', personaId: 'student', label: 'FinOS Student', accent: '#6366f1', desc: 'Hostel & day-scholar allowance, food budget & split bills' },
+  { slug: 'pro', personaId: 'professional', label: 'FinOS Pro', accent: '#3b82f6', desc: 'Salary allocation, EMIs, SIP tracking & AI insights' },
+  { slug: 'parent', personaId: 'parent', label: 'FinOS Family', accent: '#8b5cf6', desc: 'Child purchase approvals, allowances & household bills' },
+  { slug: 'business', personaId: 'business', label: 'FinOS Business', accent: '#06b6d4', desc: 'Merchant QR collections, invoices & 13-week forecast' }
+];
+
+function resolveRouteContext() {
+  if (typeof window === 'undefined') {
+    return { isLauncherRoute: false, routeSlug: 'student', personaId: 'student' };
+  }
+  const path = window.location.pathname.toLowerCase();
+  const aliasMap = {
+    '/teen': 'teen',
+    '/teenager': 'teen',
+    '/student': 'student',
+    '/pro': 'pro',
+    '/professional': 'pro',
+    '/parent': 'parent',
+    '/business': 'business'
+  };
+  for (const [prefix, slug] of Object.entries(aliasMap)) {
+    if (path === prefix || path.startsWith(`${prefix}/`)) {
+      const found = APP_PATH_ROUTES.find((r) => r.slug === slug);
+      return {
+        isLauncherRoute: false,
+        routeSlug: found.slug,
+        personaId: found.personaId
+      };
+    }
+  }
+  return { isLauncherRoute: true, routeSlug: '', personaId: 'student' };
+}
+
+const ALL_PROFILE_IDS = [
+  'teenager',
+  'student_hostel',
+  'student_dayscholar',
+  'professional',
+  'parent',
+  'business'
+];
+
+function buildInitialLedgerForProfile(profileId) {
+  if (profileId === 'student_hostel' || profileId === 'student_dayscholar') {
+    const sp = STUDENT_DEMO_PROFILES[profileId];
+    return {
+      balancePaise: toPaise(sp.initialBalance),
+      transactions: sp.initialTransactions.map((t) =>
+        normalizeClientTransaction({ ...t, idSeeded: true }, profileId)
+      ),
       moduleState: {
         goalBoosts: {},
-        settledSplits: {},
+        settledSplits: Object.fromEntries((sp.moduleOverrides?.settledSplitIds || []).map((id) => [id, true])),
         collectedInvoices: {},
         approvalStatuses: {},
         teenExtraRequests: []
       }
     };
+  }
+
+  const cfg = PERSONA_CONFIGS[profileId];
+  return {
+    balancePaise: toPaise(cfg.profile.initialBalance),
+    transactions: cfg.initialTransactions.map((t) =>
+      normalizeClientTransaction({ ...t, idSeeded: true }, profileId)
+    ),
+    moduleState: {
+      goalBoosts: {},
+      settledSplits: {},
+      collectedInvoices: {},
+      approvalStatuses: {},
+      teenExtraRequests: []
+    }
+  };
+}
+
+function buildInitialLedgers() {
+  const map = {};
+  ALL_PROFILE_IDS.forEach((id) => {
+    map[id] = buildInitialLedgerForProfile(id);
   });
   return map;
 }
 
 export default function MockPayment() {
-  const [activePersonaId, setActivePersonaId] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY_PERSONA);
-    return saved && PERSONA_CONFIGS[saved] ? saved : 'student';
+  const routeCtx = resolveRouteContext();
+  const isLauncherRoute = routeCtx.isLauncherRoute;
+  const routeSlug = routeCtx.routeSlug;
+  const activePersonaId = routeCtx.personaId;
+
+  const [activeStudentProfileId, setActiveStudentProfileId] = useState(() => {
+    const saved = localStorage.getItem(STORAGE_KEY_STUDENT_PROFILE);
+    return saved && STUDENT_DEMO_PROFILES[saved] ? saved : 'student_hostel';
   });
+
+  const activeProfileId =
+    activePersonaId === 'student' ? activeStudentProfileId : activePersonaId;
+
+  const [backendProfile, setBackendProfile] = useState(null);
+  const [launcherProfiles, setLauncherProfiles] = useState([]);
 
   const [ledgers, setLedgers] = useState(() => {
     const saved = localStorage.getItem(STORAGE_KEY_LEDGERS);
@@ -69,12 +160,13 @@ export default function MockPayment() {
       try {
         const parsed = JSON.parse(saved);
         const defaults = buildInitialLedgers();
-        // Ensure all 5 personas exist even if storage was partial
-        PERSONA_ORDER.forEach((id) => {
-          if (!parsed[id]) parsed[id] = defaults[id];
+        ALL_PROFILE_IDS.forEach((id) => {
+          if (!parsed[id] || typeof parsed[id].balancePaise !== 'number') {
+            parsed[id] = defaults[id];
+          }
         });
         return parsed;
-      } catch (e) {
+      } catch (_e) {
         // fallback to defaults
       }
     }
@@ -82,16 +174,21 @@ export default function MockPayment() {
   });
 
   // Navigation & Flow States
-  // paymentStep: 'idle' | 'scan' | 'amount' | 'pin' | 'processing' | 'success'
   const [paymentStep, setPaymentStep] = useState('idle');
-  const [navTab, setNavTab] = useState('home'); // 'home' | 'insights'
+  const [navTab, setNavTab] = useState('home');
   const [highlightedModuleId, setHighlightedModuleId] = useState(null);
 
-  // Active Payment Context
+  // Active Payment Context (Captures originating profile & unique payment ID)
   const [selectedMerchant, setSelectedMerchant] = useState(null);
   const [pendingActionMeta, setPendingActionMeta] = useState(null);
-  const [paymentData, setPaymentData] = useState({ amount: 0, note: '' });
+  const [paymentData, setPaymentData] = useState({
+    amount: 0,
+    note: '',
+    originProfileId: null,
+    paymentAttemptId: null
+  });
   const [lastTransaction, setLastTransaction] = useState(null);
+  const completedPaymentIdsRef = useRef(new Set());
 
   // Presentation & Modal Controls
   const [isMuted, setIsMuted] = useState(false);
@@ -99,15 +196,79 @@ export default function MockPayment() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isReceiveOpen, setIsReceiveOpen] = useState(false);
   const [isSecurityOpen, setIsSecurityOpen] = useState(false);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [forecastRefreshKey, setForecastRefreshKey] = useState(0);
   const [toastMsg, setToastMsg] = useState(null);
 
   const personaConfig = getPersonaConfig(activePersonaId);
-  const activeLedger = ledgers[activePersonaId] || buildInitialLedgers()[activePersonaId];
+  const activeLedger = ledgers[activeProfileId] || buildInitialLedgerForProfile(activeProfileId);
+  const activeBalanceRupees = fromPaise(activeLedger.balancePaise);
 
-  // Persist active persona & ledgers
+  // Backend Financial Context Engine & Real-Time Approvals Hooks
+  const {
+    dashboard,
+    source: contextSource,
+    loading: contextLoading,
+    refresh: refreshContext,
+    trackEvent,
+    syncSnapshot,
+    togglePinFeature
+  } = useFinancialContext(activeProfileId, activePersonaId);
+
+  const { approvals, refreshApprovals } = useApprovalsSync(activeProfileId);
+
+  // Hydrate persistent state from Supabase PostgreSQL backend
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY_PERSONA, activePersonaId);
-  }, [activePersonaId]);
+    let cancelled = false;
+    if (isLauncherRoute) {
+      finosApi
+        .fetchProfiles()
+        .then((res) => {
+          if (!cancelled && Array.isArray(res?.profiles)) {
+            setLauncherProfiles(res.profiles);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    finosApi
+      .fetchProfile(activeProfileId)
+      .then((res) => {
+        if (cancelled || !res?.profile) return;
+        const prof = res.profile;
+        setBackendProfile(prof);
+        const snap = prof.financialSnapshot;
+        if (snap && typeof snap.balancePaise === 'number') {
+          setLedgers((prev) => {
+            const curr = prev[activeProfileId] || buildInitialLedgerForProfile(activeProfileId);
+            const normalizedTxns = Array.isArray(snap.transactions)
+              ? snap.transactions.map((t) => normalizeClientTransaction(t, activeProfileId))
+              : curr.transactions;
+            return {
+              ...prev,
+              [activeProfileId]: {
+                ...curr,
+                balancePaise: snap.balancePaise,
+                transactions: normalizedTxns
+              }
+            };
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProfileId, isLauncherRoute]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY_STUDENT_PROFILE, activeStudentProfileId);
+  }, [activeStudentProfileId]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY_LEDGERS, JSON.stringify(ledgers));
@@ -135,27 +296,172 @@ export default function MockPayment() {
     setIsFlipped((prev) => !prev);
   };
 
-  // Switch active persona cleanly
-  const handleSelectPersona = (nextId) => {
-    if (!PERSONA_CONFIGS[nextId]) return;
-    soundFx.playKeypadClick();
-    setActivePersonaId(nextId);
-    setPaymentStep('idle');
-    setNavTab('home');
+  // Helper to push validated demo snapshot to backend context engine
+  const pushDemoSnapshot = useCallback(
+    (profileId, nextLedger) => {
+      const cfg = getPersonaConfig(
+        profileId.startsWith('student') ? 'student' : profileId
+      );
+      const completedTxns = (nextLedger.transactions || [])
+        .map((t) => ({
+          txnId: t.txnId,
+          amountPaise: typeof t.amountPaise === 'number' ? t.amountPaise : toPaise(t.amount),
+          type: t.type === 'credit' || t.type === 'internal_transfer' ? t.type : 'debit',
+          status: t.status === 'completed' ? 'successful' : t.status || 'successful',
+          category: t.category || 'General',
+          entityId: t.entityId || t.entityType || 'personal',
+          entityType: t.entityType || t.entityId || 'personal',
+          paymentSource: t.paymentSource || 'finos',
+          bankAccountId: t.bankAccountId,
+          bankAccountLabel: t.bankAccountLabel,
+          note: t.note || '',
+          timestamp: t.timestamp,
+          utr: t.utr,
+          originalTxnId: t.originalTxnId || null,
+          refundedByTxnId: t.refundedByTxnId || null,
+          merchant: t.merchant
+            ? { name: t.merchant.name, upiId: t.merchant.upiId }
+            : undefined
+        }));
+
+      const modulesSnapshot = {};
+      if (profileId === 'teenager') {
+        const spent = (nextLedger.transactions || [])
+          .filter((t) => t.type === 'debit' && !t.idSeeded && (t.status === 'successful' || t.status === 'completed'))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const modLimit = cfg.modules.find((m) => m.id === 'spending_limit')?.data;
+        const modGoals = cfg.modules.find((m) => m.id === 'savings_goals')?.data;
+        const modApprovals = cfg.modules.find((m) => m.id === 'parental_approvals')?.data;
+        modulesSnapshot.spendingLimit = {
+          limit: modLimit.limit,
+          spent: modLimit.baseSpent + spent,
+          approvalThreshold: modLimit.approvalThreshold
+        };
+        modulesSnapshot.savingsGoals = modGoals.goals.map((g) => ({
+          id: g.id,
+          title: g.title,
+          target: g.target,
+          saved: g.saved + (nextLedger.moduleState.goalBoosts?.[g.id] || 0)
+        }));
+        modulesSnapshot.parentalApprovals = [
+          ...(nextLedger.moduleState.teenExtraRequests || []),
+          ...modApprovals.requests
+        ].map((r) => ({
+          ...r,
+          status: nextLedger.moduleState.approvalStatuses?.[r.id] || r.status
+        }));
+      } else if (profileId.startsWith('student')) {
+        const sp = STUDENT_DEMO_PROFILES[profileId];
+        const foodBase = sp.moduleOverrides.foodBudget.baseSpent;
+        const foodExtra = (nextLedger.transactions || [])
+          .filter(
+            (t) =>
+              t.type === 'debit' &&
+              !t.idSeeded &&
+              (t.status === 'successful' || t.status === 'completed') &&
+              /food|canteen|cafeteria|catering/i.test(`${t.category || ''} ${t.merchant?.name || ''}`)
+          )
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const travelExtra = (nextLedger.transactions || [])
+          .filter(
+            (t) =>
+              t.type === 'debit' &&
+              !t.idSeeded &&
+              (t.status === 'successful' || t.status === 'completed') &&
+              /travel|metro|fuel|transport/i.test(`${t.category || ''} ${t.merchant?.name || ''}`)
+          )
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const modSplits = cfg.modules.find((m) => m.id === 'split_bills')?.data;
+        modulesSnapshot.foodBudget = {
+          budget: sp.moduleOverrides.foodBudget.budget,
+          spent: foodBase + foodExtra
+        };
+        modulesSnapshot.travelPass = {
+          metroBalance: sp.moduleOverrides.travelPass.metroBalance + travelExtra,
+          monthlyTravelCap: sp.moduleOverrides.travelPass.monthlyTravelCap,
+          travelSpent: sp.moduleOverrides.travelPass.travelSpent + travelExtra
+        };
+        modulesSnapshot.splits = modSplits.splits.map((s) => ({
+          ...s,
+          settled: Boolean(nextLedger.moduleState.settledSplits?.[s.id])
+        }));
+      } else if (profileId === 'parent') {
+        const modApprovals = cfg.modules.find((m) => m.id === 'child_approvals')?.data;
+        modulesSnapshot.childApprovals = [
+          ...(nextLedger.moduleState.teenExtraRequests || []),
+          ...modApprovals.requests
+        ].map((r) => ({
+          ...r,
+          status: nextLedger.moduleState.approvalStatuses?.[r.id] || r.status
+        }));
+      } else if (profileId === 'business') {
+        const modInvs = cfg.modules.find((m) => m.id === 'invoices_pending')?.data;
+        modulesSnapshot.invoices = modInvs.invoices.map((inv) => ({
+          ...inv,
+          overdue: inv.status.toLowerCase().includes('overdue'),
+          collected: Boolean(nextLedger.moduleState.collectedInvoices?.[inv.id])
+        }));
+      }
+
+      syncSnapshot({
+        balancePaise: nextLedger.balancePaise,
+        transactions: completedTxns,
+        modules: modulesSnapshot
+      });
+    },
+    [syncSnapshot]
+  );
+
+  const resetInFlightPayment = () => {
     setSelectedMerchant(null);
     setPendingActionMeta(null);
-    setHighlightedModuleId(null);
+    setPaymentData({ amount: 0, note: '', originProfileId: null, paymentAttemptId: null });
+    setPaymentStep('idle');
   };
 
-  // Start QR Scanner flow
+  const handleSaveProfileSettings = async (patch) => {
+    const res = await finosApi.updateProfileSettings(activeProfileId, patch);
+    if (res?.profile) {
+      setBackendProfile(res.profile);
+    }
+    refreshContext();
+    refreshApprovals();
+    return res?.profile;
+  };
+
+  const handleTogglePinAndSync = async (featureId) => {
+    const nextPinned = await togglePinFeature(featureId);
+    if (Array.isArray(nextPinned)) {
+      setBackendProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              intent: {
+                ...(prev.intent || {}),
+                pinnedFeatures: nextPinned
+              }
+            }
+          : prev
+      );
+    }
+  };
+
+  const handleSelectStudentProfile = (studentProfileId) => {
+    if (!STUDENT_DEMO_PROFILES[studentProfileId]) return;
+    soundFx.playKeypadClick();
+    setActiveStudentProfileId(studentProfileId);
+    setHighlightedModuleId(null);
+    resetInFlightPayment();
+  };
+
   const handleStartScan = () => {
     soundFx.playKeypadClick();
     setSelectedMerchant(null);
     setPendingActionMeta(null);
     setPaymentStep('scan');
+    trackEvent('feature_opened', 'scan_pay', { source: 'navigation' });
   };
 
-  // Quick Demo QR from scanner
   const handleQuickDemo = (merchant) => {
     soundFx.playScanBeep();
     setSelectedMerchant(merchant || personaConfig.merchants[0]);
@@ -163,15 +469,18 @@ export default function MockPayment() {
     setPaymentStep('amount');
   };
 
-  // Select Merchant from scanner/presets
   const handleSelectMerchant = (merchant) => {
     setSelectedMerchant(merchant);
     setPendingActionMeta(null);
     setPaymentStep('amount');
   };
 
-  // Trigger simulated UPI payment directly from a persona module (Split Bill, EMI, Rent, Bill, Supplier)
+  // Trigger simulated UPI payment from a persona module
   const handleTriggerModulePayment = (item) => {
+    if (item.splitId && activeLedger.moduleState?.settledSplits?.[item.splitId]) {
+      showToast('This split bill has already been settled.');
+      return;
+    }
     soundFx.playScanBeep();
     setSelectedMerchant({
       id: item.id || `mod_${Date.now()}`,
@@ -182,39 +491,136 @@ export default function MockPayment() {
       avatarBg: item.avatarBg || personaConfig.theme.heroGradient,
       initial: item.initial || item.name.charAt(0),
       defaultAmount: item.amount,
-      note: item.note || ''
+      note: item.note || '',
+      boundApproval: item.boundApproval || null
     });
     setPendingActionMeta(item.splitId ? { splitId: item.splitId } : null);
     setPaymentStep('amount');
   };
 
-  // Preserved Step 2 -> Step 3
-  const handleAmountProceed = ({ amount, note }) => {
-    setPaymentData({ amount, note });
+  // Step 2 -> Step 3 (captures originating profile + unique attempt ID + optional approval binding)
+  const handleAmountProceed = ({
+    amount,
+    note,
+    approvalId = null,
+    paymentIntentId = null,
+    categorization = null,
+    bankAccountId = null,
+    bankAccountLabel = null
+  }) => {
+    const attemptId = `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    setPaymentData({
+      amount,
+      note,
+      originProfileId: activeProfileId,
+      paymentAttemptId: attemptId,
+      approvalId,
+      paymentIntentId,
+      categorization,
+      bankAccountId,
+      bankAccountLabel
+    });
     setPaymentStep('pin');
   };
 
-  // Preserved Step 3 -> Step 4
+  // Step 3 -> Step 4
   const handlePinSuccess = () => {
     setPaymentStep('processing');
   };
 
-  // Preserved Step 4 -> Step 5 (Finalizes simulated balance & transaction log)
-  const handleProcessingComplete = useCallback(() => {
-    const newTxn = {
-      txnId: generateDemoTxnId(),
-      utr: generateDemoUtr(),
-      amount: paymentData.amount,
-      type: 'debit',
-      category: selectedMerchant?.category || 'UPI Transfer',
-      merchant: selectedMerchant,
-      note: paymentData.note,
-      timestamp: getFormattedDateTime(new Date()),
-      simulated: true
-    };
+  // Step 4 -> Step 5 (Strictly idempotent, integer paise, profile-locked, revalidates mandatory restrictions)
+  const handleProcessingComplete = useCallback(async () => {
+    const attemptId = paymentData.paymentAttemptId;
+    const originId = paymentData.originProfileId || activeProfileId;
+
+    if (!attemptId || completedPaymentIdsRef.current.has(attemptId)) {
+      return; // Prevent duplicate completion callbacks
+    }
+    completedPaymentIdsRef.current.add(attemptId);
+
+    const debitPaise = toPaise(paymentData.amount);
+    if (debitPaise <= 0) {
+      showToast('Invalid payment amount.');
+      setPaymentStep('idle');
+      return;
+    }
+
+    // Revalidate Teenager mandatory parental restriction at simulated completion
+    if (originId === 'teenager' && debitPaise > toPaise(500)) {
+      if (!paymentData.approvalId || !paymentData.paymentIntentId) {
+        soundFx.playErrorBeep();
+        showToast('Restricted payment blocked: parental approval required.');
+        setPaymentStep('idle');
+        return;
+      }
+      try {
+        await finosApi.completeApproval(paymentData.approvalId, {
+          merchantUpiId: selectedMerchant?.upiId || '',
+          amountPaise: debitPaise,
+          paymentIntentId: paymentData.paymentIntentId,
+          txnId: `TXN-APR-${Date.now()}`
+        });
+        refreshApprovals();
+      } catch (err) {
+        soundFx.playErrorBeep();
+        showToast(err.message || 'Parental approval could not be verified.');
+        setPaymentStep('idle');
+        return;
+      }
+    }
+
+    let rejectedReason = null;
+    let updatedLedgerForSync = null;
+
+    const inferredCategory =
+      paymentData.categorization?.category || selectedMerchant?.category || 'UPI Transfer';
+    const inferredEntity =
+      paymentData.categorization?.entityType ||
+      (originId === 'business' ? 'business' : 'personal');
+
+    const newTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amount: fromPaise(debitPaise),
+        amountPaise: debitPaise,
+        type: 'debit',
+        status: 'successful',
+        paymentSource: 'finos',
+        paymentMethod: 'UPI_QR',
+        bankAccountId: paymentData.bankAccountId,
+        bankAccountLabel: paymentData.bankAccountLabel,
+        idempotencyKey: attemptId,
+        category: inferredCategory,
+        entityId: inferredEntity,
+        entityType: inferredEntity,
+        ambiguous: Boolean(paymentData.categorization?.ambiguous),
+        merchant: selectedMerchant,
+        note: paymentData.note,
+        timestamp: new Date().toISOString(),
+        ingestionSource: 'finos_demo_checkout'
+      },
+      originId
+    );
 
     setLedgers((prev) => {
-      const current = prev[activePersonaId];
+      const current = prev[originId];
+      if (!current) {
+        rejectedReason = 'Origin profile not found.';
+        return prev;
+      }
+
+      if (debitPaise > current.balancePaise) {
+        rejectedReason = 'Insufficient demo balance. Payment rejected.';
+        return prev;
+      }
+
+      if (pendingActionMeta?.splitId && current.moduleState?.settledSplits?.[pendingActionMeta.splitId]) {
+        rejectedReason = 'Split bill was already settled.';
+        return prev;
+      }
+
+      const nextBalancePaise = subtractPaise(current.balancePaise, debitPaise);
       const nextModuleState = { ...current.moduleState };
       if (pendingActionMeta?.splitId) {
         nextModuleState.settledSplits = {
@@ -222,42 +628,71 @@ export default function MockPayment() {
           [pendingActionMeta.splitId]: true
         };
       }
+
+      const nextLedger = {
+        ...current,
+        balancePaise: nextBalancePaise,
+        transactions: [newTxn, ...current.transactions],
+        moduleState: nextModuleState
+      };
+      updatedLedgerForSync = nextLedger;
+
       return {
         ...prev,
-        [activePersonaId]: {
-          ...current,
-          balance: Math.max(0, current.balance - paymentData.amount),
-          transactions: [newTxn, ...current.transactions],
-          moduleState: nextModuleState
-        }
+        [originId]: nextLedger
       };
     });
+
+    if (rejectedReason) {
+      soundFx.playErrorBeep();
+      showToast(rejectedReason);
+      setPaymentStep('idle');
+      return;
+    }
 
     setLastTransaction(newTxn);
     setPendingActionMeta(null);
     setPaymentStep('success');
-  }, [activePersonaId, paymentData, pendingActionMeta, selectedMerchant]);
+    setForecastRefreshKey((k) => k + 1);
+
+    if (updatedLedgerForSync) {
+      pushDemoSnapshot(originId, updatedLedgerForSync);
+    }
+    trackEvent('payment_completed', null, {
+      category: newTxn.category,
+      amount: newTxn.amount
+    });
+  }, [
+    activeProfileId,
+    paymentData,
+    pendingActionMeta,
+    selectedMerchant,
+    showToast,
+    pushDemoSnapshot,
+    trackEvent,
+    refreshApprovals
+  ]);
 
   const handleBackToHome = () => {
-    setSelectedMerchant(null);
-    setPendingActionMeta(null);
-    setPaymentData({ amount: 0, note: '' });
-    setPaymentStep('idle');
+    resetInFlightPayment();
     setNavTab('home');
   };
 
-  // Handle Quick Actions from the Persona 2x2 Grid
+  // Handle Quick Actions
   const handleQuickAction = (action) => {
     soundFx.playKeypadClick();
     if (action.actionType === 'scan') {
+      trackEvent('quick_action_selected', 'scan_pay', { actionId: action.id });
       handleStartScan();
       return;
     }
     if (action.actionType === 'receive') {
+      trackEvent('quick_action_selected', 'receive_money', { actionId: action.id });
       setIsReceiveOpen(true);
       return;
     }
     if (action.actionType === 'module' && action.targetModuleId) {
+      trackEvent('quick_action_selected', action.targetModuleId, { actionId: action.id });
       setNavTab('home');
       setHighlightedModuleId(action.targetModuleId);
       setTimeout(() => {
@@ -268,206 +703,584 @@ export default function MockPayment() {
     }
   };
 
-  // Interactive Persona Module Handlers (All Local Simulated)
+  // Interactive Persona Module Handlers (with integer paise & integrity guards)
   const handleBoostGoal = (goal) => {
-    if (activeLedger.balance < goal.boostAmount) return;
-    soundFx.playSuccessChime();
-    const boostTxn = {
-      txnId: generateDemoTxnId(),
-      utr: generateDemoUtr(),
-      amount: goal.boostAmount,
-      type: 'debit',
-      category: 'Savings Goal',
-      merchant: {
-        id: `goal_${goal.id}`,
-        name: `Savings Vault: ${goal.title}`,
-        upiId: 'goals.vault@mockbank',
-        avatarBg: personaConfig.theme.heroGradient,
-        initial: 'G'
-      },
-      timestamp: getFormattedDateTime(new Date()),
-      note: 'Goal boost',
-      simulated: true
-    };
+    const boostPaise = toPaise(goal.boostAmount);
+    if (boostPaise <= 0 || boostPaise > activeLedger.balancePaise) {
+      soundFx.playErrorBeep();
+      showToast('Insufficient balance for savings transfer.');
+      return;
+    }
 
+    const currentBoosted = activeLedger.moduleState.goalBoosts?.[goal.id] || 0;
+    if (goal.saved + currentBoosted >= goal.target) {
+      showToast(`"${goal.title}" has already reached its target.`);
+      return;
+    }
+
+    soundFx.playSuccessChime();
+    const boostTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amount: goal.boostAmount,
+        type: 'internal_transfer',
+        status: 'successful',
+        paymentSource: 'finos',
+        paymentMethod: 'INTERNAL_VAULT',
+        category: 'Savings Goal',
+        entityId: 'internal_transfer',
+        merchant: {
+          id: `goal_${goal.id}`,
+          name: `Savings Vault: ${goal.title}`,
+          upiId: 'goals.vault@mockbank',
+          avatarBg: personaConfig.theme.heroGradient,
+          initial: 'G'
+        },
+        timestamp: new Date().toISOString(),
+        note: 'Goal boost'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
     setLedgers((prev) => {
-      const curr = prev[activePersonaId];
+      const curr = prev[activeProfileId];
+      if (!curr || boostPaise > curr.balancePaise) return prev;
       const prevBoosts = curr.moduleState.goalBoosts || {};
-      return {
-        ...prev,
-        [activePersonaId]: {
-          ...curr,
-          balance: Math.max(0, curr.balance - goal.boostAmount),
-          transactions: [boostTxn, ...curr.transactions],
-          moduleState: {
-            ...curr.moduleState,
-            goalBoosts: {
-              ...prevBoosts,
-              [goal.id]: (prevBoosts[goal.id] || 0) + goal.boostAmount
-            }
+      updatedLedger = {
+        ...curr,
+        balancePaise: subtractPaise(curr.balancePaise, boostPaise),
+        transactions: [boostTxn, ...curr.transactions],
+        moduleState: {
+          ...curr.moduleState,
+          goalBoosts: {
+            ...prevBoosts,
+            [goal.id]: (prevBoosts[goal.id] || 0) + goal.boostAmount
           }
         }
       };
+      return {
+        ...prev,
+        [activeProfileId]: updatedLedger
+      };
     });
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    trackEvent('savings_goal_updated', 'savings_goals', { goalId: goal.id, boostAmount: goal.boostAmount });
     showToast(`Boosted "${goal.title}" by ₹${goal.boostAmount}`);
   };
 
-  const handleResolveApproval = (req, decision) => {
+  const handleResolveApproval = async (req, decision) => {
     soundFx.playKeypadClick();
-    // Sync approval status across Parent and Teenager personas for unified demo experience
+    try {
+      await finosApi.resolveApproval(req.id, {
+        actorProfileId: 'parent',
+        decision
+      });
+      refreshApprovals();
+    } catch (_err) {
+      // Fallback local sync when offline
+    }
+
+    let updatedParent = null;
     setLedgers((prev) => {
       const parentCurr = prev.parent;
       const teenCurr = prev.teenager;
-      const parentStatuses = { ...(parentCurr.moduleState.approvalStatuses || {}), [req.id]: decision };
-      const teenMappedId = req.id === 'cap_art' ? 'req_art' : req.id;
-      const teenStatuses = { ...(teenCurr.moduleState.approvalStatuses || {}), [teenMappedId]: decision };
+      const sharedStatuses = {
+        ...(parentCurr.moduleState.approvalStatuses || {}),
+        ...(teenCurr.moduleState.approvalStatuses || {}),
+        [req.id]: decision
+      };
+
+      updatedParent = {
+        ...parentCurr,
+        moduleState: { ...parentCurr.moduleState, approvalStatuses: sharedStatuses }
+      };
 
       return {
         ...prev,
-        parent: {
-          ...parentCurr,
-          moduleState: { ...parentCurr.moduleState, approvalStatuses: parentStatuses }
-        },
+        parent: updatedParent,
         teenager: {
           ...teenCurr,
-          moduleState: { ...teenCurr.moduleState, approvalStatuses: teenStatuses }
+          moduleState: { ...teenCurr.moduleState, approvalStatuses: sharedStatuses }
         }
       };
     });
+
+    if (updatedParent) pushDemoSnapshot('parent', updatedParent);
+    trackEvent('approval_resolved', 'child_approvals', { requestId: req.id, decision });
     showToast(`${req.item} ${decision}`);
   };
 
-  const handleRequestApproval = (item, amount) => {
+  const handleRequestPaymentApproval = async ({ paymentIntentId, merchant, amountPaise, note }) => {
     soundFx.playKeypadClick();
+    try {
+      const res = await finosApi.createApproval({
+        teenProfileId: 'teenager',
+        parentProfileId: 'parent',
+        paymentIntentId,
+        merchant: {
+          id: merchant.id,
+          name: merchant.name,
+          upiId: merchant.upiId,
+          category: merchant.category || 'General'
+        },
+        amountPaise,
+        note
+      });
+      refreshApprovals();
+      trackEvent('approval_requested', 'parental_approvals', {
+        requestId: res.approval.requestId,
+        amount: fromPaise(amountPaise)
+      });
+      showToast('Approval request sent to Parent Mode');
+      return res.approval;
+    } catch (_err) {
+      handleRequestApproval(note || merchant.name, fromPaise(amountPaise));
+      return null;
+    }
+  };
+
+  const handleRequestApproval = async (item, amount) => {
+    soundFx.playKeypadClick();
+    const paymentIntentId = `intent_${Date.now()}`;
+    try {
+      const res = await finosApi.createApproval({
+        teenProfileId: 'teenager',
+        parentProfileId: 'parent',
+        paymentIntentId,
+        merchant: { id: 'teen_gadgets', name: 'TechGadgets Mock', upiId: 'techgadgets@mock', category: 'Gaming' },
+        amountPaise: toPaise(amount),
+        note: item
+      });
+      refreshApprovals();
+      trackEvent('approval_requested', 'parental_approvals', { requestId: res.approval.requestId, amount });
+      showToast('Approval request sent to Parent');
+      return;
+    } catch (_err) {
+      // Fallback local queue
+    }
+
     const newReqId = `req_${Date.now()}`;
+    const newReq = {
+      id: newReqId,
+      childName: 'Aarav (Teen)',
+      item,
+      merchant: 'TechGadgets Mock',
+      amount,
+      status: 'pending',
+      requestedAt: 'Just now'
+    };
+
+    let updatedTeen = null;
     setLedgers((prev) => {
       const teenCurr = prev.teenager;
-      const existing = teenCurr.moduleState.teenExtraRequests || [];
+      const parentCurr = prev.parent;
+      updatedTeen = {
+        ...teenCurr,
+        moduleState: {
+          ...teenCurr.moduleState,
+          teenExtraRequests: [newReq, ...(teenCurr.moduleState.teenExtraRequests || [])]
+        }
+      };
       return {
         ...prev,
-        teenager: {
-          ...teenCurr,
+        teenager: updatedTeen,
+        parent: {
+          ...parentCurr,
           moduleState: {
-            ...teenCurr.moduleState,
-            teenExtraRequests: [
-              {
-                id: newReqId,
-                item,
-                merchant: 'TechGadgets Mock',
-                amount,
-                status: 'pending',
-                requestedAt: 'Just now'
-              },
-              ...existing
-            ]
+            ...parentCurr.moduleState,
+            teenExtraRequests: [newReq, ...(parentCurr.moduleState.teenExtraRequests || [])]
           }
         }
       };
     });
+
+    if (updatedTeen) pushDemoSnapshot('teenager', updatedTeen);
+    trackEvent('approval_requested', 'parental_approvals', { requestId: newReqId, amount });
     showToast('Approval request sent to Parent');
   };
 
   const handleCollectInvoice = (invoice) => {
-    soundFx.playSuccessChime();
-    const creditTxn = {
-      txnId: generateDemoTxnId(),
-      utr: generateDemoUtr(),
-      amount: invoice.amount,
-      type: 'credit',
-      category: 'Invoice Collection',
-      merchant: {
-        id: invoice.id,
-        name: `${invoice.client} (${invoice.id})`,
-        upiId: 'client.settlement@mock',
-        avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-        initial: invoice.client.charAt(0)
-      },
-      timestamp: getFormattedDateTime(new Date()),
-      note: 'Invoice payment collected',
-      simulated: true
-    };
+    if (activeLedger.moduleState?.collectedInvoices?.[invoice.id]) {
+      showToast(`Invoice ${invoice.id} was already collected.`);
+      return;
+    }
 
+    const creditPaise = toPaise(invoice.amount);
+    soundFx.playSuccessChime();
+    const creditTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amount: invoice.amount,
+        type: 'credit',
+        status: 'successful',
+        paymentSource: 'finos',
+        category: 'Invoice Collection',
+        entityId: 'business',
+        merchant: {
+          id: invoice.id,
+          name: `${invoice.client} (${invoice.id})`,
+          upiId: 'client.settlement@mock',
+          avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+          initial: invoice.client.charAt(0)
+        },
+        timestamp: new Date().toISOString(),
+        note: 'Invoice payment collected'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
     setLedgers((prev) => {
-      const curr = prev[activePersonaId];
-      return {
-        ...prev,
-        [activePersonaId]: {
-          ...curr,
-          balance: curr.balance + invoice.amount,
-          transactions: [creditTxn, ...curr.transactions],
-          moduleState: {
-            ...curr.moduleState,
-            collectedInvoices: {
-              ...(curr.moduleState.collectedInvoices || {}),
-              [invoice.id]: true
-            }
+      const curr = prev[activeProfileId];
+      if (!curr || curr.moduleState?.collectedInvoices?.[invoice.id]) {
+        return prev; // Prevent duplicate collection
+      }
+      updatedLedger = {
+        ...curr,
+        balancePaise: addPaise(curr.balancePaise, creditPaise),
+        transactions: [creditTxn, ...curr.transactions],
+        moduleState: {
+          ...curr.moduleState,
+          collectedInvoices: {
+            ...(curr.moduleState.collectedInvoices || {}),
+            [invoice.id]: true
           }
         }
       };
+      return {
+        ...prev,
+        [activeProfileId]: updatedLedger
+      };
     });
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    trackEvent('invoice_collected', 'invoices_pending', { invoiceId: invoice.id, amount: invoice.amount });
     showToast(`Collected ₹${formatINR(invoice.amount)} from ${invoice.client}`);
   };
 
   const handleSimulateIncoming = (amount) => {
+    const creditPaise = toPaise(amount);
+    if (creditPaise <= 0) return;
     soundFx.playSuccessChime();
-    const creditTxn = {
-      txnId: generateDemoTxnId(),
-      utr: generateDemoUtr(),
-      amount,
-      type: 'credit',
-      category: 'QR Collection',
-      merchant: {
-        id: `in_${Date.now()}`,
-        name: 'QR Customer',
-        upiId: 'customer.demo@mock',
-        avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-        initial: 'Q'
-      },
-      timestamp: getFormattedDateTime(new Date()),
-      note: 'Incoming UPI QR payment',
-      simulated: true
-    };
 
+    const creditTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amount,
+        type: 'credit',
+        status: 'successful',
+        paymentSource: 'finos',
+        category: 'QR Collection',
+        merchant: {
+          id: `in_${Date.now()}`,
+          name: 'QR Customer',
+          upiId: 'customer.demo@mock',
+          avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+          initial: 'Q'
+        },
+        timestamp: new Date().toISOString(),
+        note: 'Incoming UPI QR payment'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
     setLedgers((prev) => {
-      const curr = prev[activePersonaId];
+      const curr = prev[activeProfileId];
+      updatedLedger = {
+        ...curr,
+        balancePaise: addPaise(curr.balancePaise, creditPaise),
+        transactions: [creditTxn, ...curr.transactions]
+      };
       return {
         ...prev,
-        [activePersonaId]: {
-          ...curr,
-          balance: curr.balance + amount,
-          transactions: [creditTxn, ...curr.transactions]
-        }
+        [activeProfileId]: updatedLedger
       };
     });
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    trackEvent('payment_completed', 'receive_money', { type: 'credit', amount });
     showToast(`Received +₹${formatINR(amount)}`);
   };
 
-  // Reset handlers
+  const handleUpdateTransaction = async (txn, { note, category, entityId }) => {
+    soundFx.playKeypadClick();
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const nextTxns = curr.transactions.map((t) =>
+        t.txnId === txn.txnId
+          ? {
+              ...t,
+              ...(typeof note === 'string' ? { note } : {}),
+              ...(category ? { category } : {}),
+              ...(entityId ? { entityId, entityType: entityId } : {}),
+              ambiguous: false
+            }
+          : t
+      );
+      updatedLedger = { ...curr, transactions: nextTxns };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    try {
+      await finosApi.updateTransaction(activeProfileId, txn.txnId, {
+        note,
+        category,
+        entityId
+      });
+    } catch (_err) {
+      // Local fallback applies
+    }
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    showToast(`Updated ${category || txn.category}`);
+  };
+
+  const handleTransitionStatus = async (txn, nextStatus) => {
+    soundFx.playKeypadClick();
+    const amountPaise = typeof txn.amountPaise === 'number' ? txn.amountPaise : toPaise(txn.amount);
+    if (nextStatus === 'successful' && txn.type === 'debit' && amountPaise > activeLedger.balancePaise) {
+      soundFx.playErrorBeep();
+      showToast('Insufficient demo balance to settle pending payment.');
+      return;
+    }
+
+    let updatedLedger = null;
+    const ts = new Date().toISOString();
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const target = curr.transactions.find((t) => t.txnId === txn.txnId);
+      if (!target || target.status !== 'pending') return prev;
+
+      let nextBal = curr.balancePaise;
+      let applied = Boolean(target.balanceApplied);
+      if (nextStatus === 'successful' && !applied) {
+        if (target.type === 'debit') {
+          if (amountPaise > nextBal) return prev;
+          nextBal = subtractPaise(nextBal, amountPaise);
+        } else if (target.type === 'credit') {
+          nextBal = addPaise(nextBal, amountPaise);
+        }
+        applied = true;
+      }
+
+      const nextTxns = curr.transactions.map((t) =>
+        t.txnId === txn.txnId
+          ? {
+              ...t,
+              status: nextStatus,
+              balanceApplied: applied,
+              statusHistory: [
+                ...(t.statusHistory || []),
+                { status: nextStatus, timestamp: ts, reason: `Resolved to ${nextStatus}` }
+              ]
+            }
+          : t
+      );
+
+      updatedLedger = { ...curr, balancePaise: nextBal, transactions: nextTxns };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    try {
+      await finosApi.transitionTransactionStatus(activeProfileId, txn.txnId, {
+        status: nextStatus,
+        reason: `Demo resolved via Activity view`
+      });
+    } catch (_err) {
+      // Local fallback still applies
+    }
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    if (nextStatus === 'successful') soundFx.playSuccessChime();
+    showToast(`Transaction marked ${nextStatus}`);
+  };
+
+  const handleRefundTransaction = async (txn) => {
+    if (txn.refundedByTxnId || txn.status !== 'successful' || txn.type !== 'debit') {
+      showToast('This transaction cannot be refunded again.');
+      return;
+    }
+
+    soundFx.playSuccessChime();
+    const ts = new Date().toISOString();
+    const refundTxnId = `TXN-MOCK-REF-${Date.now().toString().slice(-6)}`;
+    const refundPaise = typeof txn.amountPaise === 'number' ? txn.amountPaise : toPaise(txn.amount);
+    const refundCredit = normalizeClientTransaction(
+      {
+        txnId: refundTxnId,
+        utr: generateDemoUtr(),
+        amountPaise: refundPaise,
+        amount: fromPaise(refundPaise),
+        type: 'credit',
+        status: 'successful',
+        paymentSource: txn.paymentSource || 'finos',
+        bankAccountId: txn.bankAccountId,
+        bankAccountLabel: txn.bankAccountLabel,
+        category: txn.category,
+        subcategory: 'Refund',
+        entityId: txn.entityId || 'personal',
+        originalTxnId: txn.txnId,
+        merchant: {
+          ...txn.merchant,
+          name: `${txn.merchant?.name || 'Merchant'} (Refund)`
+        },
+        timestamp: ts,
+        note: `Refund for ${txn.txnId}`
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const orig = curr.transactions.find((t) => t.txnId === txn.txnId);
+      if (!orig || orig.refundedByTxnId || orig.status !== 'successful') return prev;
+
+      const nextTxns = [
+        refundCredit,
+        ...curr.transactions.map((t) =>
+          t.txnId === txn.txnId
+            ? {
+                ...t,
+                status: 'refunded',
+                refundedByTxnId: refundTxnId,
+                statusHistory: [
+                  ...(t.statusHistory || []),
+                  { status: 'refunded', timestamp: ts, reason: `Refunded by ${refundTxnId}` }
+                ]
+              }
+            : t
+        )
+      ];
+
+      updatedLedger = {
+        ...curr,
+        balancePaise: addPaise(curr.balancePaise, refundPaise),
+        transactions: nextTxns
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    try {
+      await finosApi.refundTransaction(activeProfileId, txn.txnId, {
+        mode: 'refund',
+        reason: 'Demo simulated refund'
+      });
+    } catch (_err) {
+      // Local fallback still applies
+    }
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    showToast(`Refunded ₹${formatINR(fromPaise(refundPaise))} once`);
+  };
+
+  const handleSimulatePendingTxn = async () => {
+    soundFx.playKeypadClick();
+    const bank = (BANK_ACCOUNTS_BY_PROFILE[activeProfileId] || [])[0];
+    const pendingTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amountPaise: toPaise(199),
+        amount: 199,
+        type: 'debit',
+        status: 'pending',
+        paymentSource: 'phonepe',
+        bankAccountId: bank?.bankAccountId,
+        bankAccountLabel: bank?.label,
+        category: 'Subscription',
+        merchant: {
+          id: 'pending_demo',
+          name: 'StreamPlus Pending Demo',
+          upiId: 'streamplus@mock',
+          initial: 'S'
+        },
+        timestamp: new Date().toISOString(),
+        note: 'Pending payment (does not deduct until settled)',
+        balanceApplied: false
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      updatedLedger = {
+        ...curr,
+        transactions: [pendingTxn, ...curr.transactions]
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+    }
+    showToast('Added pending ₹199 transaction (balance unchanged)');
+  };
+
   const handleResetActivePersona = () => {
-    const defaults = buildInitialLedgers()[activePersonaId];
+    const defaults = buildInitialLedgerForProfile(activeProfileId);
     setLedgers((prev) => ({
       ...prev,
-      [activePersonaId]: defaults
+      [activeProfileId]: defaults
     }));
+    pushDemoSnapshot(activeProfileId, defaults);
+    setForecastRefreshKey((k) => k + 1);
     showToast(`Reset ${personaConfig.label} demo funds & modules`);
   };
 
   const handleClearActiveHistory = () => {
     setLedgers((prev) => ({
       ...prev,
-      [activePersonaId]: {
-        ...prev[activePersonaId],
+      [activeProfileId]: {
+        ...prev[activeProfileId],
         transactions: []
       }
     }));
   };
 
-  const handleResetAllPersonas = () => {
-    setLedgers(buildInitialLedgers());
-    showToast('All 5 FinOS personas reset to defaults');
+  const handleResetAllPersonas = async () => {
+    const defaults = buildInitialLedgers();
+    setLedgers(defaults);
+    try {
+      await finosApi.resetDemoBackend();
+      refreshApprovals();
+      refreshContext();
+    } catch (_err) {
+      // Offline reset still applies locally
+    }
+    setForecastRefreshKey((k) => k + 1);
+    showToast('All FinOS profiles & demo scenarios reset');
   };
 
-  // Dynamic CSS theme variables injected on the viewport root
   const themeStyle = {
     '--persona-accent': personaConfig.theme.accent,
     '--persona-accent-soft': personaConfig.theme.accentSoft,
@@ -479,14 +1292,24 @@ export default function MockPayment() {
     '--primary-glow': personaConfig.theme.glow
   };
 
+  const initialRupees =
+    activeProfileId.startsWith('student') && STUDENT_DEMO_PROFILES[activeProfileId]
+      ? STUDENT_DEMO_PROFILES[activeProfileId].initialBalance
+      : personaConfig.profile.initialBalance;
+
+  const effectivePayerProfile = {
+    ...personaConfig.profile,
+    name: backendProfile?.displayName || personaConfig.user.name,
+    controlMode: backendProfile?.identity?.controlMode,
+    ageGroup: backendProfile?.identity?.ageGroup,
+    familyMembers: backendProfile?.familyMembers || []
+  };
+
+  const pinnedFeatures =
+    dashboard?.pinnedFeatures || backendProfile?.intent?.pinnedFeatures || [];
+
   return (
     <div className={`finos-app-viewport ${isFlipped ? 'is-flipped' : ''}`} style={themeStyle}>
-      {/* Mode Switcher at Top */}
-      <PersonaSwitcher
-        activePersonaId={activePersonaId}
-        onSelectPersona={handleSelectPersona}
-      />
-
       {/* Main Mobile-First FinOS Viewport */}
       <main className="finos-main-stage">
         <div className="finos-device phone-frame-mode">
@@ -501,14 +1324,12 @@ export default function MockPayment() {
             </div>
           </div>
 
-          {/* Inner FinOS Screen Body */}
           <div className="finos-screen-body">
-            {/* Idle State: Adaptive Persona Dashboard */}
-            {paymentStep === 'idle' && (
-              <>
-                <div className="finos-app-header">
+            {isLauncherRoute ? (
+              <div className="finos-launcher-wrap">
+                <div className="finos-app-header" style={{ padding: '0 0 0.25rem' }}>
                   <div className="finos-mode-title-group">
-                    <h1 className="finos-mode-title">{personaConfig.modeTitle}</h1>
+                    <h1 className="finos-mode-title">FinOS Standalone Apps</h1>
                   </div>
                   <div className="finos-app-header-icons">
                     <button
@@ -520,156 +1341,289 @@ export default function MockPayment() {
                     >
                       <RotateCw size={15} />
                     </button>
-                    <button
-                      type="button"
-                      className="finos-icon-circle-btn"
-                      onClick={toggleMute}
-                      title={isMuted ? 'Unmute Sounds' : 'Mute Sounds'}
-                    >
-                      {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                    </button>
-                    <button
-                      type="button"
-                      className="finos-icon-circle-btn"
-                      onClick={() => setIsReceiveOpen(true)}
-                      title="Receive QR"
-                    >
-                      <QrCode size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="finos-icon-circle-btn"
-                      onClick={() => setIsSecurityOpen(true)}
-                      title="Security Controls"
-                    >
-                      <ShieldCheck size={15} />
-                    </button>
                   </div>
                 </div>
 
-                <PersonaDashboard
-                  personaConfig={personaConfig}
-                  balance={activeLedger.balance}
-                  transactions={activeLedger.transactions}
-                  activeTab={navTab}
-                  moduleState={activeLedger.moduleState}
-                  highlightedModuleId={highlightedModuleId}
-                  onQuickAction={handleQuickAction}
-                  onTriggerPayment={handleTriggerModulePayment}
-                  onBoostGoal={handleBoostGoal}
-                  onResolveApproval={handleResolveApproval}
-                  onRequestApproval={handleRequestApproval}
-                  onCollectInvoice={handleCollectInvoice}
-                  onOpenActivity={() => setIsHistoryOpen(true)}
-                />
+                <div className="finos-launcher-hero">
+                  <h2>Installable Mode-Specific PWAs</h2>
+                  <p>
+                    Open any dedicated path below and install it as a standalone app on your phone.
+                    All profiles persist to PostgreSQL.
+                  </p>
+                  <div className="finos-launcher-status">
+                    <Database size={13} />
+                    <span>
+                      PostgreSQL Persistent Store ({launcherProfiles.length > 0 ? `${launcherProfiles.length} profiles synced` : 'Connected'})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="finos-launcher-list">
+                  {APP_PATH_ROUTES.map((route) => {
+                    const matched = launcherProfiles.find(
+                      (p) => p.persona === route.personaId
+                    );
+                    const bal = matched
+                      ? `₹${formatINR(Math.round(matched.balancePaise / 100))}`
+                      : null;
+                    return (
+                      <a
+                        key={route.slug}
+                        href={`/${route.slug}`}
+                        className="finos-launcher-card"
+                        style={{ '--launch-accent': route.accent }}
+                      >
+                        <div className="finos-launcher-card-info">
+                          <strong>{route.label}</strong>
+                          <span>{route.desc}</span>
+                        </div>
+                        <div className="finos-launcher-card-right">
+                          <span className="finos-launcher-path">/{route.slug}</span>
+                          {bal ? (
+                            <span className="finos-launcher-open">
+                              {bal} <ArrowUpRight size={12} />
+                            </span>
+                          ) : (
+                            <span className="finos-launcher-open">
+                              Open <ArrowUpRight size={12} />
+                            </span>
+                          )}
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <>
+                {paymentStep === 'idle' && (
+                  <>
+                    <div className="finos-app-header">
+                      <div className="finos-mode-title-group">
+                        <h1 className="finos-mode-title">
+                          {navTab === 'profile' ? 'Profile & Controls' : personaConfig.modeTitle}
+                        </h1>
+                      </div>
+                      <div className="finos-app-header-icons">
+                        <button
+                          type="button"
+                          className={`finos-icon-circle-btn ${isFlipped ? 'active' : ''}`}
+                          onClick={toggleFlip}
+                          aria-pressed={isFlipped}
+                          title={isFlipped ? 'Restore Normal Orientation' : 'Flip 180° for Charging Stand'}
+                        >
+                          <RotateCw size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="finos-icon-circle-btn"
+                          onClick={toggleMute}
+                          title={isMuted ? 'Unmute Sounds' : 'Mute Sounds'}
+                        >
+                          {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="finos-icon-circle-btn"
+                          onClick={() => setIsReceiveOpen(true)}
+                          title="Receive QR"
+                        >
+                          <QrCode size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="finos-icon-circle-btn"
+                          onClick={() => setIsSecurityOpen(true)}
+                          title="Security Controls"
+                        >
+                          <ShieldCheck size={15} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {navTab === 'profile' ? (
+                      <ProfilePage
+                        profileId={activeProfileId}
+                        routeSlug={routeSlug}
+                        personaConfig={personaConfig}
+                        backendProfile={backendProfile}
+                        pinnedFeatures={pinnedFeatures}
+                        onSaveSettings={handleSaveProfileSettings}
+                        onTogglePinFeature={handleTogglePinAndSync}
+                        onToast={showToast}
+                      />
+                    ) : (
+                      <PersonaDashboard
+                        personaConfig={personaConfig}
+                        activeProfileId={activeProfileId}
+                        onSelectStudentProfile={handleSelectStudentProfile}
+                        dashboard={dashboard}
+                        contextSource={contextSource}
+                        contextLoading={contextLoading}
+                        balance={activeBalanceRupees}
+                        transactions={activeLedger.transactions}
+                        activeTab={navTab}
+                        moduleState={activeLedger.moduleState}
+                        highlightedModuleId={highlightedModuleId}
+                        approvals={approvals}
+                        forecastRefreshKey={forecastRefreshKey}
+                        onQuickAction={handleQuickAction}
+                        onTriggerPayment={handleTriggerModulePayment}
+                        onBoostGoal={handleBoostGoal}
+                        onResolveApproval={handleResolveApproval}
+                        onRequestApproval={handleRequestApproval}
+                        onCollectInvoice={handleCollectInvoice}
+                        onOpenActivity={() => setIsHistoryOpen(true)}
+                        onOpenInspector={() => setIsInspectorOpen(true)}
+                        onOpenAssistant={() => setIsAssistantOpen(true)}
+                        onTogglePin={handleTogglePinAndSync}
+                      />
+                    )}
+                  </>
+                )}
+
+                {paymentStep === 'scan' && (
+                  <QRScanner
+                    merchants={personaConfig.merchants}
+                    personaLabel={personaConfig.label}
+                    onBack={handleBackToHome}
+                    onSelectMerchant={handleSelectMerchant}
+                    onQuickDemo={handleQuickDemo}
+                  />
+                )}
+
+                {paymentStep === 'amount' && selectedMerchant && (
+                  <AmountPage
+                    merchant={selectedMerchant}
+                    userBalance={activeBalanceRupees}
+                    payerProfile={effectivePayerProfile}
+                    activeProfileId={activeProfileId}
+                    approvals={approvals}
+                    onRequestPaymentApproval={handleRequestPaymentApproval}
+                    onBack={() => setPaymentStep('scan')}
+                    onProceed={handleAmountProceed}
+                  />
+                )}
+
+                {paymentStep === 'pin' && selectedMerchant && (
+                  <PinPage
+                    paymentData={{
+                      merchant: selectedMerchant,
+                      amount: paymentData.amount
+                    }}
+                    payerProfile={effectivePayerProfile}
+                    onBack={() => setPaymentStep('amount')}
+                    onSuccess={handlePinSuccess}
+                  />
+                )}
+
+                {paymentStep === 'processing' && selectedMerchant && (
+                  <ProcessingPage
+                    paymentData={{
+                      merchant: selectedMerchant,
+                      amount: paymentData.amount
+                    }}
+                    onComplete={handleProcessingComplete}
+                  />
+                )}
+
+                {paymentStep === 'success' && lastTransaction && (
+                  <PaymentSuccess
+                    transaction={lastTransaction}
+                    payerProfile={effectivePayerProfile}
+                    onDone={handleBackToHome}
+                    onNewPayment={handleStartScan}
+                    onOpenHistory={() => setIsHistoryOpen(true)}
+                  />
+                )}
               </>
-            )}
-
-            {/* Preserved Step 1: QR Scan Page */}
-            {paymentStep === 'scan' && (
-              <QRScanner
-                merchants={personaConfig.merchants}
-                personaLabel={personaConfig.label}
-                onBack={handleBackToHome}
-                onSelectMerchant={handleSelectMerchant}
-                onQuickDemo={handleQuickDemo}
-              />
-            )}
-
-            {/* Preserved Step 2: Amount Entry & Validation */}
-            {paymentStep === 'amount' && selectedMerchant && (
-              <AmountPage
-                merchant={selectedMerchant}
-                userBalance={activeLedger.balance}
-                payerProfile={personaConfig.profile}
-                onBack={() => setPaymentStep('scan')}
-                onProceed={handleAmountProceed}
-              />
-            )}
-
-            {/* Preserved Step 3: Demo UPI PIN Verification */}
-            {paymentStep === 'pin' && selectedMerchant && (
-              <PinPage
-                paymentData={{
-                  merchant: selectedMerchant,
-                  amount: paymentData.amount
-                }}
-                payerProfile={personaConfig.profile}
-                onBack={() => setPaymentStep('amount')}
-                onSuccess={handlePinSuccess}
-              />
-            )}
-
-            {/* Preserved Step 4: Simulated Network Processing */}
-            {paymentStep === 'processing' && selectedMerchant && (
-              <ProcessingPage
-                paymentData={{
-                  merchant: selectedMerchant,
-                  amount: paymentData.amount
-                }}
-                onComplete={handleProcessingComplete}
-              />
-            )}
-
-            {/* Preserved Step 5: Simulated Success & Receipt */}
-            {paymentStep === 'success' && lastTransaction && (
-              <PaymentSuccess
-                transaction={lastTransaction}
-                payerProfile={personaConfig.profile}
-                onDone={handleBackToHome}
-                onNewPayment={handleStartScan}
-                onOpenHistory={() => setIsHistoryOpen(true)}
-              />
             )}
           </div>
 
-          {/* Persistent Mobile Bottom Navigation (visible on dashboard tabs) */}
-          {paymentStep === 'idle' && (
-            <nav className="finos-bottom-nav" aria-label="Primary app navigation">
+          {!isLauncherRoute && paymentStep === 'idle' && (
+            <>
               <button
                 type="button"
-                className={`finos-nav-tab ${navTab === 'home' ? 'active' : ''}`}
-                onClick={() => setNavTab('home')}
+                onClick={() => setIsAssistantOpen(true)}
+                aria-label="Open FinOS Financial Assistant"
+                title="Ask FinOS Financial Assistant"
+                style={{
+                  position: 'absolute',
+                  bottom: '74px',
+                  right: '14px',
+                  zIndex: 115,
+                  width: 44,
+                  height: 44,
+                  borderRadius: '13px',
+                  background: personaConfig.theme.accent,
+                  color: '#ffffff',
+                  border: '1px solid #2f384e',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 8px 20px #000000'
+                }}
               >
-                <span className="finos-nav-icon-pill">
-                  <Home size={18} />
-                </span>
-                <span>Home</span>
+                <Bot size={20} />
               </button>
 
-              <button
-                type="button"
-                className="finos-nav-tab"
-                onClick={handleStartScan}
-              >
-                <span className="finos-nav-icon-pill">
-                  <ScanLine size={18} />
-                </span>
-                <span>Scan &amp; Pay</span>
-              </button>
+              <nav className="finos-bottom-nav" aria-label="Primary app navigation">
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${navTab === 'home' ? 'active' : ''}`}
+                  onClick={() => setNavTab('home')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Home size={18} />
+                  </span>
+                  <span>Home</span>
+                </button>
 
-              <button
-                type="button"
-                className={`finos-nav-tab ${navTab === 'insights' ? 'active' : ''}`}
-                onClick={() => setNavTab('insights')}
-              >
-                <span className="finos-nav-icon-pill">
-                  <Sparkles size={18} />
-                </span>
-                <span>Insights</span>
-              </button>
+                <button
+                  type="button"
+                  className="finos-nav-tab"
+                  onClick={handleStartScan}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <ScanLine size={18} />
+                  </span>
+                  <span>Scan &amp; Pay</span>
+                </button>
 
-              <button
-                type="button"
-                className="finos-nav-tab"
-                onClick={() => setIsHistoryOpen(true)}
-              >
-                <span className="finos-nav-icon-pill">
-                  <Receipt size={18} />
-                </span>
-                <span>Activity</span>
-              </button>
-            </nav>
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${navTab === 'insights' ? 'active' : ''}`}
+                  onClick={() => setNavTab('insights')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Sparkles size={18} />
+                  </span>
+                  <span>Insights</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="finos-nav-tab"
+                  onClick={() => setIsHistoryOpen(true)}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <Receipt size={18} />
+                  </span>
+                  <span>Activity</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`finos-nav-tab ${navTab === 'profile' ? 'active' : ''}`}
+                  onClick={() => setNavTab('profile')}
+                >
+                  <span className="finos-nav-icon-pill">
+                    <User size={18} />
+                  </span>
+                  <span>Profile</span>
+                </button>
+              </nav>
+            </>
           )}
 
           <div className="phone-home-indicator-bar">
@@ -678,16 +1632,20 @@ export default function MockPayment() {
         </div>
       </main>
 
-      {/* Modals */}
       <TransactionHistoryModal
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
         transactions={activeLedger.transactions}
         onClearHistory={handleClearActiveHistory}
         onResetBalance={handleResetActivePersona}
-        currentBalance={activeLedger.balance}
+        onUpdateTransaction={handleUpdateTransaction}
+        onTransitionStatus={handleTransitionStatus}
+        onRefundTransaction={handleRefundTransaction}
+        onSimulatePendingTxn={handleSimulatePendingTxn}
+        currentBalance={activeBalanceRupees}
+        profileId={activeProfileId}
         personaLabel={personaConfig.label}
-        initialBalance={personaConfig.profile.initialBalance}
+        initialBalance={initialRupees}
       />
 
       <ReceiveMoneyModal
@@ -705,6 +1663,23 @@ export default function MockPayment() {
         onToggleMute={toggleMute}
         onResetPersona={handleResetActivePersona}
         onResetAllPersonas={handleResetAllPersonas}
+      />
+
+      <ContextDebugModal
+        isOpen={isInspectorOpen}
+        onClose={() => setIsInspectorOpen(false)}
+        dashboard={dashboard}
+        source={contextSource}
+        personaConfig={personaConfig}
+        onTogglePin={togglePinFeature}
+        onRefresh={refreshContext}
+      />
+
+      <AssistantModal
+        isOpen={isAssistantOpen}
+        onClose={() => setIsAssistantOpen(false)}
+        profileId={activeProfileId}
+        personaConfig={personaConfig}
       />
 
       {toastMsg && (

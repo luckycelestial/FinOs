@@ -1,63 +1,75 @@
-# Mock UPI Payment Simulation 🚀
+# FinOS — Adaptive Financial Experience Infrastructure (Stage 1)
 
-A complete, responsive, and modern **Mock UPI Payment Simulation** web application built with **React.js** and **Vite** for college projects and UI/UX viva demonstrations.
+**FinOS** is an adaptive financial intelligence infrastructure built on top of a mock UPI payment engine. Rather than rendering static screens, FinOS evaluates each user's **Identity**, **Behaviour**, **Context**, and **Intent** through a deterministic backend **Financial Context Engine** to dynamically rank features, prioritize modules, and generate explainable financial insights.
 
 > [!IMPORTANT]
-> **Educational Demo Disclaimer**
-> This application is strictly an educational UI/UX mock simulation. It **does NOT connect to real banks, UPI networks, or real payment gateways**. No real money is transferred.
+> **Demo Simulation Notice**
+> All balances, UPI handles, QR codes, demo PIN checks (`1234`), and context snapshots are local/demo-only simulations. FinOS **does NOT connect to real banks, real UPI networks, or payment gateways**, and never collects real banking credentials or PINs.
 
 ---
 
-## 📱 Features
+## Architecture Overview
 
-- **5-Step Complete Payment Flow**:
-  1. **QR Scanner Page**: Camera viewfinder animation, preset demo merchants, custom QR generator, and "Use Demo QR" button.
-  2. **Amount Entry Page**: Receiver card, ₹ currency input with quick-add chips (+₹100, +₹500, etc.), optional note, balance preview, and input validation.
-  3. **Demo PIN Screen**: 4-digit masked PIN input, dedicated on-screen numeric keypad, physical keyboard listener, error shake animation, and `1234` demo PIN helper.
-  4. **Simulated Processing**: Orbital multi-ring loader with realistic 3-stage status progression.
-  5. **Success & Receipt Screen**: Animated checkmark, Web Audio API success chime, celebratory confetti, and itemized transaction receipt (Txn ID, UTR, timestamp).
-- **Interactive Device Framing**: Toggle between a smartphone bezel frame (with Dynamic Island) and fullscreen responsive view.
-- **Audio Synthesizer**: Pure Web Audio API sounds for keypad clicks, scanner beeps, and success chime without external audio assets.
-- **Demo Wallet Tracker & History**: Logged mock transactions with reset balance option.
-
----
-
-## 🛠️ Tech Stack
-
-- **React 18**
-- **Vite**
-- **Lucide React** (Icons)
-- **Canvas Confetti**
-- **Web Audio API**
-- **CSS3** (Responsive design, glassmorphism, animations)
+- **Frontend (`src/`)**: React 18 + Vite + Lucide React + Vanilla CSS (`finos.css`, `mockPayment.css`).
+  - Preserves the 5-step simulated UPI flow (`QRScanner` → `AmountPage` → `PinPage` → `ProcessingPage` → `PaymentSuccess`) and integer-paise local ledger state (`src/utils/money.js`).
+  - Integrates with the backend via `src/services/finosApi.js` and `src/hooks/useFinancialContext.js`, with automatic fallback to `src/config/personaEngine.js` when the backend is unavailable.
+  - Includes a **Context Engine Inspector** (`SlidersHorizontal` icon) displaying component score breakdowns and live Pin/Unpin overrides.
+- **Backend (`backend/`)**: Node.js + Express + Zod modular monolith.
+  - Pure SDK-ready domain core in `backend/src/domain/` (`featureRegistry.js`, `contextEngine.js`, `rankingEngine.js`, `insightEngine.js`, `behaviourTracker.js`, `contextService.js`, `money.js`) with zero Express/React/browser dependencies.
+  - Replaceable repository contracts (`profileRepository.js`, `eventRepository.js`) backed by `demoDataRepository.js` for Stage 1.
+  - Versioned REST APIs under `/api/v1/*` (see [backend/API_CONTRACTS.md](backend/API_CONTRACTS.md)).
 
 ---
 
-## 🚀 Getting Started
+## Running Locally
 
-### Prerequisites
-- Node.js (v18 or above recommended)
-- npm
-
-### Installation
+### 1. Start the Backend Context Engine
 ```bash
-# Clone the repository
-git clone https://github.com/VELU2616/G-Pay.git
-
-# Navigate into project directory
-cd G-Pay
-
-# Install dependencies
+cd backend
 npm install
-
-# Start the local development server
 npm run dev
 ```
+Runs at `http://localhost:4000/api/v1` (health check: `GET /api/v1/health`).
 
-Open [http://localhost:5173/](http://localhost:5173/) in your browser to view the application.
+### 2. Start the Frontend
+```bash
+npm install
+npm run dev
+```
+Runs at `http://localhost:5173` (or next free port).
+
+### 3. Run Tests & Production Build
+```bash
+# Backend unit + API + integrity tests
+cd backend && npm test
+
+# Frontend production build
+npm run build
+```
 
 ---
 
-## 🔒 Security & Demo Notice
-- The default demo PIN is `1234`.
-- Transaction IDs (`TXN-MOCK-...`) and UTR reference numbers are generated locally for simulation.
+## IF-01 Unified Transaction History & Payment Status
+- **Standardized Transaction Model**: Integer-paise amounts, ISO 8601 timestamps, bank account IDs separated from payment sources (`finos`, `google_pay`, `phonepe`, `paytm`, `other`), and `statusHistory`.
+- **Lifecycle State Machine**: Enforces valid transitions (`initiated`, `processing`, `pending`, `successful`, `failed`, `cancelled`, `reversed`, `refunded`), single-execution balance updates, and duplicate refund prevention.
+- **Full History Explorer (`TransactionHistoryModal.jsx`)**: Search, multi-criteria filtering, sorting, date grouping, incremental pagination, calculated summary, detailed view, editable notes/categories, downloadable simulated receipts, and formula-safe CSV export.
+
+## Stage 2 Visible Financial Intelligence
+- **Payment Preflight Engine (`AmountPage.jsx` + `POST /api/v1/payments/assess`)**: Evaluates balance, category budget excess, upcoming EMI/bill commitments, parental restrictions, and statistical unusual amounts before entering PIN.
+- **Financial Future Timeline (`ForecastTimelineCard.jsx`)**: 7/30/90-day balance curves, 13-week business working capital projection, shortage date/amount alerts, and non-mutating What-If Scenario Simulator.
+- **Real-Time Parental Approvals (`/api/v1/approvals` + SSE stream)**: Shared `pending → approved → completed` approval requests bound to merchant, integer-paise amount, and `paymentIntentId` (single-use, preventing replay).
+- **Transaction Intelligence & Entity Separation (`TransactionHistoryModal.jsx`)**: Deterministic categorization, confidence/ambiguity checks, learned correction memory, and Personal/Business/Internal separation.
+- **Anomaly Detection (`FinancialAlertsSection.jsx`)**: Statistical unusual-activity alerts explicitly distinguished from fraud verdicts.
+- **Context-Aware Financial Assistant (`AssistantModal.jsx`)**: Floating assistant (`Bot`) backed by deterministic financial tools (`POST /api/v1/assistant/query`).
+
+## Dual Student Personalization Demo
+Switch to **College Student** in the top mode switcher and toggle between:
+- **Student A • Hostel**: High cafeteria & bill-split activity → prioritizes **Food Budget** and **Split Bills** above **Travel & Pass**.
+- **Student B • Day Scholar**: High metro/fuel spending & commute goals → prioritizes **Travel & Pass** above **Food Budget**.
+
+Click the **Context Engine Inspector** icon (`SlidersHorizontal`) or tap the insight banner to inspect exact scoring weights (`Persona 30%`, `Behaviour 30%`, `Urgency 25%`, `Goal 15%`), ranking reasons, and pin overrides.
+
+---
+
+## Attribution
+Frontend payment flow originally derived from and extends the educational mock UPI simulation repository (`VELU2616/G-Pay`). Upstream mock payment mechanics, audio synthesizer, and receipt generation are preserved.

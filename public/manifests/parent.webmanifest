@@ -1,0 +1,16 @@
+{
+  "id": "/parent",
+  "name": "FinOS Family",
+  "short_name": "FinOS Family",
+  "description": "FinOS Family Controls, Allowances & Approvals",
+  "start_url": "/parent",
+  "scope": "/parent",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090b10",
+  "theme_color": "#0d1119",
+  "icons": [
+    { "src": "/icons/parent-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/parent-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -6,9 +6,11 @@ import {
   Plus,
   Send,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Pin
 } from 'lucide-react';
 import { formatINR } from '../utils/mockData';
+import { fromPaise } from '../utils/money';
 import { PersonaIcon } from '../utils/iconMap';
 
 export default function DynamicPersonaModules({
@@ -18,15 +20,22 @@ export default function DynamicPersonaModules({
   transactions,
   moduleState,
   highlightedModuleId,
+  profileOverrides,
+  rankingExplanations,
+  approvals = [],
+  onTogglePin,
   onTriggerPayment,
   onBoostGoal,
   onResolveApproval,
   onRequestApproval,
   onCollectInvoice
 }) {
-  // Compute dynamic spending from simulated debit transactions in current session
+  // Compute dynamic spending only from successful debit transactions in current session
   const sessionDebits = transactions
-    .filter((t) => t.type !== 'credit' && !t.idSeeded)
+    .filter((t) => {
+      const s = t.status || 'successful';
+      return t.type === 'debit' && !t.idSeeded && (s === 'successful' || s === 'completed');
+    })
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
   const renderModuleContent = (mod) => {
@@ -101,46 +110,74 @@ export default function DynamicPersonaModules({
       case 'parental_approvals': {
         const statuses = moduleState.approvalStatuses || {};
         const extraReqs = moduleState.teenExtraRequests || [];
-        const allReqs = [...extraReqs, ...data.requests];
+        const fallbackReqs = [...extraReqs, ...data.requests].map((r) => ({
+          ...r,
+          requestId: r.id,
+          amountPaise: r.amount * 100,
+          merchantObj: { name: r.merchant, upiId: 'hobbydemo@mock', category: 'Books' },
+          status: statuses[r.id] || r.status
+        }));
+
+        const list =
+          approvals.length > 0
+            ? approvals.map((a) => ({
+                id: a.requestId,
+                requestId: a.requestId,
+                item: a.note || a.merchant.name,
+                merchant: a.merchant.name,
+                merchantObj: a.merchant,
+                amount: fromPaise(a.amountPaise),
+                amountPaise: a.amountPaise,
+                paymentIntentId: a.paymentIntentId,
+                status: a.status,
+                requestedAt: new Date(a.createdAt).toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit'
+                }),
+                rawApproval: a
+              }))
+            : fallbackReqs;
 
         return (
           <div className="finos-sub-list">
-            {allReqs.map((req) => {
-              const status = statuses[req.id] || req.status;
-              return (
-                <div key={req.id} className="finos-sub-item finos-row-between">
-                  <div>
-                    <div className="finos-item-title">{req.item}</div>
-                    <div className="finos-item-meta">
-                      {req.merchant} • ₹{formatINR(req.amount)} • {req.requestedAt}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <span className={`finos-status-tag ${status}`}>{status}</span>
-                    {status === 'approved' && (
-                      <button
-                        type="button"
-                        className="finos-action-pill"
-                        onClick={() =>
-                          onTriggerPayment({
-                            id: req.id,
-                            name: req.merchant,
-                            upiId: 'hobbydemo@mock',
-                            category: 'Approved Purchase',
-                            amount: req.amount,
-                            note: req.item,
-                            initial: req.merchant.charAt(0)
-                          })
-                        }
-                      >
-                        <span>Pay</span>
-                        <ArrowUpRight size={12} />
-                      </button>
-                    )}
+            {list.map((req) => (
+              <div key={req.id} className="finos-sub-item finos-row-between">
+                <div>
+                  <div className="finos-item-title">{req.item}</div>
+                  <div className="finos-item-meta">
+                    {req.merchant} • ₹{formatINR(req.amount)} • {req.requestedAt}
                   </div>
                 </div>
-              );
-            })}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <span className={`finos-status-tag ${req.status}`}>{req.status}</span>
+                  {req.status === 'approved' && (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() =>
+                        onTriggerPayment({
+                          id: req.id,
+                          name: req.merchant,
+                          upiId: req.merchantObj?.upiId || 'hobbydemo@mock',
+                          category: req.merchantObj?.category || 'Approved Purchase',
+                          amount: req.amount,
+                          note: req.item,
+                          initial: req.merchant.charAt(0),
+                          boundApproval: req.rawApproval || {
+                            requestId: req.requestId,
+                            paymentIntentId: req.paymentIntentId || `intent_${req.id}`,
+                            amountPaise: req.amountPaise
+                          }
+                        })
+                      }
+                    >
+                      <span>Pay</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
             <button
               type="button"
               className="finos-action-pill"
@@ -156,10 +193,11 @@ export default function DynamicPersonaModules({
 
       case 'split_bills': {
         const settledMap = moduleState.settledSplits || {};
+        const overrideSettled = new Set(profileOverrides?.settledSplitIds || []);
         return (
           <div className="finos-sub-list">
             {data.splits.map((split) => {
-              const isSettled = Boolean(settledMap[split.id]);
+              const isSettled = Boolean(settledMap[split.id]) || overrideSettled.has(split.id);
               return (
                 <div key={split.id} className="finos-sub-item finos-row-between">
                   <div>
@@ -200,17 +238,25 @@ export default function DynamicPersonaModules({
 
       case 'budget_tracker': {
         const foodDebits = transactions
-          .filter((t) => t.type !== 'credit' && !t.idSeeded && /food|canteen|cafeteria|catering/i.test(`${t.category || ''} ${t.merchant?.name || ''}`))
+          .filter(
+            (t) =>
+              t.type === 'debit' &&
+              !t.idSeeded &&
+              ((t.status || 'successful') === 'successful' || t.status === 'completed') &&
+              /food|canteen|cafeteria|catering/i.test(`${t.category || ''} ${t.merchant?.name || ''}`)
+          )
           .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-        const spent = data.baseSpent + foodDebits;
-        const pct = Math.min(100, Math.round((spent / data.budget) * 100));
-        const left = Math.max(0, data.budget - spent);
+        const baseSpent = profileOverrides?.foodBudget?.baseSpent ?? data.baseSpent;
+        const budget = profileOverrides?.foodBudget?.budget ?? data.budget;
+        const spent = baseSpent + foodDebits;
+        const pct = Math.min(100, Math.round((spent / budget) * 100));
+        const left = Math.max(0, budget - spent);
 
         return (
           <div>
             <div className="finos-row-between">
               <span className="finos-item-meta">
-                Spent ₹{formatINR(spent)} of ₹{formatINR(data.budget)}
+                Spent ₹{formatINR(spent)} of ₹{formatINR(budget)}
               </span>
               <span className="finos-item-amount">₹{formatINR(left)} left</span>
             </div>
@@ -228,14 +274,26 @@ export default function DynamicPersonaModules({
       }
 
       case 'travel_pass': {
-        const pct = Math.min(100, Math.round((data.travelSpent / data.monthlyTravelCap) * 100));
+        const travelDebits = transactions
+          .filter(
+            (t) =>
+              t.type === 'debit' &&
+              !t.idSeeded &&
+              ((t.status || 'successful') === 'successful' || t.status === 'completed') &&
+              /travel|metro|fuel|transport/i.test(`${t.category || ''} ${t.merchant?.name || ''}`)
+          )
+          .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+        const travelSpent = (profileOverrides?.travelPass?.travelSpent ?? data.travelSpent) + travelDebits;
+        const monthlyTravelCap = profileOverrides?.travelPass?.monthlyTravelCap ?? data.monthlyTravelCap;
+        const metroBalance = (profileOverrides?.travelPass?.metroBalance ?? data.metroBalance) + travelDebits;
+        const pct = Math.min(100, Math.round((travelSpent / monthlyTravelCap) * 100));
         return (
           <div className="finos-sub-list">
             <div className="finos-sub-item finos-row-between">
               <div>
-                <div className="finos-item-title">City Metro Smart Card</div>
+                <div className="finos-item-title">City Metro Smart Card (₹{metroBalance})</div>
                 <div className="finos-item-meta">
-                  ₹{data.travelSpent} / ₹{data.monthlyTravelCap} monthly commute cap
+                  ₹{travelSpent} / ₹{monthlyTravelCap} monthly commute cap
                 </div>
               </div>
               <button
@@ -411,10 +469,32 @@ export default function DynamicPersonaModules({
 
       case 'child_approvals': {
         const statuses = moduleState.approvalStatuses || {};
+        const extraReqs = moduleState.teenExtraRequests || [];
+        const fallbackReqs = [
+          ...extraReqs.map((r) => ({ ...r, childName: r.childName || 'Aarav (Teen)' })),
+          ...data.requests
+        ].map((r) => ({ ...r, status: statuses[r.id] || r.status }));
+
+        const list =
+          approvals.length > 0
+            ? approvals.map((a) => ({
+                id: a.requestId,
+                childName: 'Aarav (Teen)',
+                item: a.note || a.merchant.name,
+                merchant: a.merchant.name,
+                amount: fromPaise(a.amountPaise),
+                status: a.status,
+                requestedAt: new Date(a.createdAt).toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })
+              }))
+            : fallbackReqs;
+
         return (
           <div className="finos-sub-list">
-            {data.requests.map((req) => {
-              const status = statuses[req.id] || req.status;
+            {list.map((req) => {
+              const status = req.status;
               return (
                 <div key={req.id} className="finos-sub-item">
                   <div className="finos-row-between">
@@ -657,7 +737,9 @@ export default function DynamicPersonaModules({
 
   return (
     <div className="finos-modules-stack">
-      {modules.map((mod) => (
+      {modules.map((mod, idx) => {
+        const exp = rankingExplanations?.[mod.id];
+        return (
         <section
           key={mod.id}
           id={`finos-module-${mod.id}`}
@@ -670,14 +752,44 @@ export default function DynamicPersonaModules({
               </div>
               <div>
                 <h3 className="finos-module-title">{mod.title}</h3>
-                <p className="finos-module-subtitle">{mod.subtitle}</p>
+                <p className="finos-module-subtitle">
+                  {exp?.reason || mod.subtitle}
+                </p>
               </div>
             </div>
+
+            {exp && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                <span
+                  className="finos-item-meta"
+                  style={{ color: personaConfig.theme.accent, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                  title="Context Engine Priority Score"
+                >
+                  #{idx + 1} · {exp.score.toFixed(0)}
+                </span>
+                {onTogglePin && (
+                  <button
+                    type="button"
+                    onClick={() => onTogglePin(mod.id)}
+                    title={exp.isPinned ? 'Unpin module' : 'Pin module to top'}
+                    style={{
+                      color: exp.isPinned ? personaConfig.theme.accent : 'var(--finos-text-dim)',
+                      padding: '4px',
+                      borderRadius: '6px',
+                      background: exp.isPinned ? personaConfig.theme.accentSoft : 'transparent'
+                    }}
+                  >
+                    <Pin size={13} />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {renderModuleContent(mod)}
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -1,0 +1,871 @@
+// Replaceable In-Memory Demo Data Repository
+// Seeded with Teenager, Student A (Hostel), Student B (Day Scholar), Professional, Parent, Business.
+
+import { ProfileRepository } from './profileRepository.js';
+import { EventRepository } from './eventRepository.js';
+import { toPaise } from '../domain/money.js';
+import { createApprovalRecord, normalizeApprovalExpiry } from '../domain/approvalService.js';
+import { normalizeTransaction } from '../domain/transactionService.js';
+
+function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function buildSeedProfiles() {
+  const nowIso = new Date().toISOString();
+
+  return {
+    teenager: {
+      profileId: 'teenager',
+      displayName: 'Aarav (Teenager)',
+      subtitle: 'Weekly allowance & guided goals',
+      identity: {
+        persona: 'teenager',
+        roles: ['teenager', 'dependent'],
+        ageGroup: 'below_18',
+        controlMode: 'parental_controlled',
+        guardianProfileId: 'parent',
+        occupation: 'High School Student',
+        responsibilities: ['Stay within weekly allowance', 'Save for personal goals']
+      },
+      familyMembers: [
+        { id: 'fam_guardian_meera', name: 'Meera', relationship: 'parent', ageGroup: 'above_18', monthlyAllowance: 0 }
+      ],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'teen:view_limits',
+        'teen:manage_goals',
+        'teen:request_approval'
+      ],
+      intent: {
+        goals: [
+          { key: 'headset', title: 'Gaming Headset', priority: 'high' },
+          { key: 'sketchbook', title: 'Art & Sketch Kit', priority: 'medium' }
+        ],
+        priorities: ['savings_goals', 'stay_within_allowance'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(1450),
+        updatedAt: nowIso,
+        transactions: [
+          {
+            txnId: 'TXN-MOCK-TEEN-884120',
+            amountPaise: toPaise(180),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'finos',
+            category: 'Snacks',
+            entityId: 'personal',
+            note: 'After-school cold coffee & sandwich',
+            timestamp: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+            merchant: { name: 'Campus Snack Shack', upiId: 'snackshack@mock' }
+          },
+          {
+            txnId: 'TXN-MOCK-TEEN-742910',
+            amountPaise: toPaise(240),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'google_pay',
+            category: 'Books',
+            entityId: 'personal',
+            note: 'Sketching markers',
+            timestamp: new Date(Date.now() - 26 * 3_600_000).toISOString(),
+            merchant: { name: 'Manga & Comics Corner', upiId: 'comiccorner@mockupi' }
+          },
+          {
+            txnId: 'TXN-MOCK-TEEN-610294',
+            amountPaise: toPaise(1000),
+            type: 'credit',
+            status: 'successful',
+            paymentSource: 'finos',
+            category: 'Allowance',
+            entityId: 'personal',
+            note: 'Weekly allowance from Parent',
+            timestamp: new Date(Date.now() - 72 * 3_600_000).toISOString(),
+            merchant: { name: 'Weekly Allowance (Parent)', upiId: 'parent.meera@mockbank' }
+          }
+        ].map((t) => normalizeTransaction(t, { profileId: 'teenager' })),
+        modules: {
+          spendingLimit: { limit: 1000, spent: 420, approvalThreshold: 500 },
+          savingsGoals: [
+            { id: 'headset', title: 'Gaming Headset', saved: 1850, target: 2500 },
+            { id: 'sketchbook', title: 'Art & Sketch Kit', saved: 450, target: 600 }
+          ],
+          parentalApprovals: [
+            { id: 'req_art', item: 'Art Supplies Bundle', merchant: 'Campus Hobby Store', amount: 650, status: 'pending' },
+            { id: 'req_pass', item: 'Weekend Coding Workshop', merchant: 'TechClub Mock', amount: 550, status: 'approved' }
+          ]
+        }
+      }
+    },
+
+    student_hostel: {
+      profileId: 'student_hostel',
+      displayName: 'Student A — Hostel Student',
+      subtitle: 'Frequent cafeteria spends & group bill splits',
+      identity: {
+        persona: 'student',
+        roles: ['student', 'hostel_resident'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Undergraduate (On-Campus Hostel)',
+        responsibilities: ['Monthly food budget', 'Shared hostel bills']
+      },
+      familyMembers: [],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'student:settle_split',
+        'student:view_budget',
+        'student:topup_travel'
+      ],
+      intent: {
+        goals: [
+          { key: 'food_savings', title: 'Keep monthly food spend under ₹2,000', priority: 'high' },
+          { key: 'social_budget', title: 'Settle hostel splits on time', priority: 'high' }
+        ],
+        priorities: ['food_budget', 'split_bills'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(2450),
+        updatedAt: nowIso,
+        transactions: [
+          {
+            txnId: 'TXN-MOCK-STU-A1',
+            amountPaise: toPaise(250),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'google_pay',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Food',
+            entityId: 'personal',
+            note: 'Canteen lunch combo',
+            timestamp: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+            merchant: { name: 'Campus Cafeteria Mock', upiId: 'cafeteria@mockupi' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A-PEND',
+            amountPaise: toPaise(299),
+            type: 'debit',
+            status: 'pending',
+            paymentSource: 'phonepe',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Subscription',
+            entityId: 'personal',
+            note: 'Hostel Wi-Fi monthly plan (awaiting settlement)',
+            timestamp: new Date(Date.now() - 4 * 3_600_000).toISOString(),
+            merchant: { name: 'Campus Fiber Wi-Fi', upiId: 'campuswifi@mock' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A2',
+            amountPaise: toPaise(180),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'paytm',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Cafeteria',
+            entityId: 'personal',
+            note: 'Evening coffee & snacks',
+            timestamp: new Date(Date.now() - 20 * 3_600_000).toISOString(),
+            merchant: { name: 'Campus Cafeteria Mock', upiId: 'cafeteria@mockupi' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A-FAIL',
+            amountPaise: toPaise(140),
+            type: 'debit',
+            status: 'failed',
+            paymentSource: 'paytm',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Food',
+            entityId: 'personal',
+            note: 'Gateway timeout during peak hour',
+            timestamp: new Date(Date.now() - 28 * 3_600_000).toISOString(),
+            merchant: { name: 'Cafeteria Express Counter', upiId: 'cafexpress@mock' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A3',
+            amountPaise: toPaise(320),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'finos',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Bill Split Settlement',
+            entityId: 'personal',
+            note: 'Hostel pizza split with Kabir',
+            timestamp: new Date(Date.now() - 36 * 3_600_000).toISOString(),
+            merchant: { name: 'Hostel Pizza Split', upiId: 'kabir.hostel@mock' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A4',
+            amountPaise: toPaise(210),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'google_pay',
+            bankAccountId: 'bank_hdfc_7712',
+            bankAccountLabel: 'Campus Savings Mock •••• 7712',
+            category: 'Food',
+            entityId: 'personal',
+            note: 'Club catering snacks',
+            timestamp: new Date(Date.now() - 50 * 3_600_000).toISOString(),
+            merchant: { name: 'Catering Events Demo', upiId: 'cateringdemo@mock' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A5',
+            amountPaise: toPaise(190),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'phonepe',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Bill Split Settlement',
+            entityId: 'personal',
+            note: 'Cab split with Sneha',
+            timestamp: new Date(Date.now() - 62 * 3_600_000).toISOString(),
+            merchant: { name: 'Cab Split', upiId: 'sneha.campus@mock' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A-REF-CR',
+            amountPaise: toPaise(350),
+            type: 'credit',
+            status: 'successful',
+            paymentSource: 'finos',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Books',
+            subcategory: 'Refund',
+            entityId: 'personal',
+            originalTxnId: 'TXN-MOCK-STU-A-REF-ORIG',
+            note: 'Refund for cancelled lab manual order',
+            timestamp: new Date(Date.now() - 70 * 3_600_000).toISOString(),
+            merchant: { name: 'College Bookstore Demo (Refund)', upiId: 'bookstore@mockupi' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A-REF-ORIG',
+            amountPaise: toPaise(350),
+            type: 'debit',
+            status: 'refunded',
+            refundedByTxnId: 'TXN-MOCK-STU-A-REF-CR',
+            paymentSource: 'finos',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Books',
+            entityId: 'personal',
+            note: 'Lab manual pre-order (refunded)',
+            timestamp: new Date(Date.now() - 75 * 3_600_000).toISOString(),
+            merchant: { name: 'College Bookstore Demo', upiId: 'bookstore@mockupi' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A6',
+            amountPaise: toPaise(60),
+            type: 'debit',
+            status: 'successful',
+            paymentSource: 'google_pay',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Travel',
+            entityId: 'personal',
+            note: 'Metro short hop',
+            timestamp: new Date(Date.now() - 84 * 3_600_000).toISOString(),
+            merchant: { name: 'City Metro Smart Pass', upiId: 'metrotransit@mock' }
+          },
+          {
+            txnId: 'TXN-MOCK-STU-A-IN',
+            amountPaise: toPaise(3000),
+            type: 'credit',
+            status: 'successful',
+            paymentSource: 'finos',
+            bankAccountId: 'bank_state_4321',
+            bankAccountLabel: 'State Mock Bank •••• 4321',
+            category: 'Pocket Money',
+            entityId: 'personal',
+            note: 'Monthly pocket money allowance',
+            timestamp: new Date(Date.now() - 120 * 3_600_000).toISOString(),
+            merchant: { name: 'Monthly Pocket Money', upiId: 'familyvault@mockbank' }
+          }
+        ].map((t) => normalizeTransaction(t, { profileId: 'student_hostel' })),
+        modules: {
+          foodBudget: { spent: 1650, budget: 2000 },
+          splits: [
+            { id: 'split_pizza', title: 'Hostel Pizza Night', yourShare: 280, settled: false },
+            { id: 'split_cab', title: 'Cab to Railway Station', yourShare: 150, settled: false }
+          ],
+          travelPass: { metroBalance: 420, travelSpent: 160, monthlyTravelCap: 800 }
+        }
+      }
+    },
+
+    student_dayscholar: {
+      profileId: 'student_dayscholar',
+      displayName: 'Student B — Day Scholar',
+      subtitle: 'Daily metro & fuel commute, low cafeteria spend',
+      identity: {
+        persona: 'student',
+        roles: ['student', 'daily_commuter'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Undergraduate (Day Scholar)',
+        responsibilities: ['Daily metro & fuel commute', 'Semester transport pass']
+      },
+      familyMembers: [],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'student:settle_split',
+        'student:view_budget',
+        'student:topup_travel'
+      ],
+      intent: {
+        goals: [
+          { key: 'commute_efficiency', title: 'Monthly Metro & Fuel Commute Goal', priority: 'high' },
+          { key: 'travel_savings', title: 'Save ₹400 on monthly transit', priority: 'high' }
+        ],
+        priorities: ['travel', 'metro', 'commute'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(2850),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-MOCK-STU-B1', amountPaise: toPaise(450), type: 'debit', status: 'successful', paymentSource: 'google_pay', category: 'Fuel', entityId: 'personal', timestamp: new Date(Date.now() - 3 * 3_600_000).toISOString(), merchant: { name: 'Highway Fuel Station', upiId: 'fuelhub@mock' } },
+          { txnId: 'TXN-MOCK-STU-B2', amountPaise: toPaise(300), type: 'debit', status: 'successful', paymentSource: 'phonepe', category: 'Travel', entityId: 'personal', timestamp: new Date(Date.now() - 25 * 3_600_000).toISOString(), merchant: { name: 'City Metro Smart Pass', upiId: 'metrotransit@mock' } },
+          { txnId: 'TXN-MOCK-STU-B3', amountPaise: toPaise(220), type: 'debit', status: 'successful', paymentSource: 'paytm', category: 'Metro', entityId: 'personal', timestamp: new Date(Date.now() - 48 * 3_600_000).toISOString(), merchant: { name: 'City Metro Smart Pass', upiId: 'metrotransit@mock' } },
+          { txnId: 'TXN-MOCK-STU-B4', amountPaise: toPaise(380), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Transport', entityId: 'personal', timestamp: new Date(Date.now() - 72 * 3_600_000).toISOString(), merchant: { name: 'Campus Shuttle Pass', upiId: 'shuttle@mock' } },
+          { txnId: 'TXN-MOCK-STU-B5', amountPaise: toPaise(95), type: 'debit', status: 'successful', paymentSource: 'google_pay', category: 'Cafeteria', entityId: 'personal', timestamp: new Date(Date.now() - 96 * 3_600_000).toISOString(), merchant: { name: 'Campus Cafeteria Mock', upiId: 'cafeteria@mockupi' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'student_dayscholar' })),
+        modules: {
+          foodBudget: { spent: 390, budget: 2000 },
+          splits: [
+            { id: 'split_pizza', title: 'Project Team Snacks', yourShare: 140, settled: true }
+          ],
+          travelPass: { metroBalance: 110, travelSpent: 1350, monthlyTravelCap: 1500 }
+        }
+      }
+    },
+
+    professional: {
+      profileId: 'professional',
+      displayName: 'Vikram (Working Pro)',
+      subtitle: 'Salary, SIP investments, rent & EMIs',
+      identity: {
+        persona: 'professional',
+        roles: ['salaried_employee', 'investor'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Software Engineer',
+        responsibilities: ['Monthly rent', 'SIP wealth plan', 'EMI repayments']
+      },
+      familyMembers: [],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'pro:pay_rent',
+        'pro:manage_investments',
+        'pro:pay_emi'
+      ],
+      intent: {
+        goals: [
+          { key: 'debt_free', title: 'Pay EMIs before due date', priority: 'high' },
+          { key: 'wealth_growth', title: 'Grow SIP investments', priority: 'medium' }
+        ],
+        priorities: ['emis_subscriptions', 'investments'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(42800),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-MOCK-PRO-512098', amountPaise: toPaise(18000), type: 'internal_transfer', status: 'successful', paymentSource: 'finos', category: 'Investment', entityId: 'internal_transfer', timestamp: new Date(Date.now() - 5 * 3_600_000).toISOString(), merchant: { name: 'Nifty 50 Index SIP', upiId: 'nifty50sip@mock' } },
+          { txnId: 'TXN-MOCK-PRO-498211', amountPaise: toPaise(649), type: 'debit', status: 'successful', paymentSource: 'google_pay', category: 'Subscription', entityId: 'personal', timestamp: new Date(Date.now() - 28 * 3_600_000).toISOString(), merchant: { name: 'Cloud Workspace Pro', upiId: 'cloudpro@mock' } },
+          { txnId: 'TXN-MOCK-PRO-100293', amountPaise: toPaise(115000), type: 'credit', status: 'successful', paymentSource: 'finos', category: 'Salary', entityId: 'personal', timestamp: new Date(Date.now() - 96 * 3_600_000).toISOString(), merchant: { name: 'TechNova Systems Salary', upiId: 'payroll.technova@mock' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'professional' })),
+        modules: {
+          salaryCashflow: { monthlySalary: 115000, rentAmount: 24000, rentDueDays: 6 },
+          investments: { totalValue: 482500 },
+          emisSubscriptions: {
+            emis: [{ id: 'emi_laptop', title: 'MacBook Pro EMI (6/12)', amount: 8450, dueInDays: 3 }],
+            subscriptionsCount: 3
+          }
+        }
+      }
+    },
+
+    parent: {
+      profileId: 'parent',
+      displayName: 'Meera (Parent)',
+      subtitle: 'Household bills, family budget & child approvals',
+      identity: {
+        persona: 'parent',
+        roles: ['parent', 'household_manager'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Household & Finance Lead',
+        responsibilities: ['Utility bills', 'Family budget', 'Child purchase approvals']
+      },
+      familyMembers: [
+        { id: 'fam_aarav', name: 'Aarav', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 1000 },
+        { id: 'fam_riya', name: 'Riya', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 800 }
+      ],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'parent:resolve_approvals',
+        'parent:pay_bills',
+        'parent:send_allowance'
+      ],
+      intent: {
+        goals: [
+          { key: 'child_guidance', title: 'Review teen purchase requests', priority: 'high' },
+          { key: 'household_stability', title: 'Pay monthly utilities on time', priority: 'high' }
+        ],
+        priorities: ['child_approvals', 'household_bills'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(18500),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-MOCK-PAR-319822', amountPaise: toPaise(1680), type: 'debit', status: 'successful', paymentSource: 'phonepe', category: 'Groceries', entityId: 'personal', timestamp: new Date(Date.now() - 6 * 3_600_000).toISOString(), merchant: { name: 'FreshBasket Family Mart', upiId: 'freshbasket@mock' } },
+          { txnId: 'TXN-MOCK-PAR-298401', amountPaise: toPaise(1000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 72 * 3_600_000).toISOString(), merchant: { name: 'Aarav Teen Allowance', upiId: 'aarav.teen@mockbank' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'parent' })),
+        modules: {
+          childApprovals: [
+            { id: 'req_art', childName: 'Aarav (Teen)', item: 'Art Supplies Bundle', amount: 650, status: 'pending' },
+            { id: 'req_books', childName: 'Riya (School)', item: 'School Book Fair Pass', amount: 400, status: 'pending' }
+          ],
+          householdBills: [
+            { id: 'bill_elec', title: 'Metro Power Electricity', amount: 2450, dueInDays: 2 },
+            { id: 'bill_wifi', title: 'Home Fiber Broadband', amount: 999, dueInDays: 5 }
+          ],
+          familyBudget: { totalBudget: 35000, spent: 16500 }
+        }
+      }
+    },
+
+    business: {
+      profileId: 'business',
+      displayName: 'Kiran Studio & Retail',
+      subtitle: 'Working capital, invoices & cash-flow prediction',
+      identity: {
+        persona: 'business',
+        roles: ['merchant', 'business_owner'],
+        ageGroup: 'above_18',
+        controlMode: 'own_controlled',
+        occupation: 'Retail Store Owner',
+        responsibilities: ['Working capital buffer', 'Supplier restocks', 'Client receivables']
+      },
+      familyMembers: [],
+      permissions: [
+        'upi:initiate_demo_payment',
+        'security:view_controls',
+        'business:collect_qr',
+        'business:view_cashflow',
+        'business:collect_invoices',
+        'business:pay_suppliers'
+      ],
+      intent: {
+        goals: [
+          { key: 'working_capital', title: 'Maintain healthy weekly cash buffer', priority: 'high' },
+          { key: 'receivables_recovery', title: 'Collect overdue invoices', priority: 'high' }
+        ],
+        priorities: ['cash_flow_prediction', 'invoices_pending'],
+        pinnedFeatures: [],
+        dismissedFeatures: []
+      },
+      financialSnapshot: {
+        balancePaise: toPaise(86400),
+        updatedAt: nowIso,
+        transactions: [
+          { txnId: 'TXN-MOCK-BIZ-901234', amountPaise: toPaise(14200), type: 'credit', status: 'successful', paymentSource: 'paytm', category: 'Sales', entityId: 'business', timestamp: new Date(Date.now() - 4 * 3_600_000).toISOString(), merchant: { name: 'POS Counter UPI Batch', upiId: 'pos.settlement@mock' } },
+          { txnId: 'TXN-MOCK-BIZ-882019', amountPaise: toPaise(6400), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Inventory', entityId: 'business', timestamp: new Date(Date.now() - 28 * 3_600_000).toISOString(), merchant: { name: 'PackCraft Corrugated Co.', upiId: 'packcraft@mock' } }
+        ].map((t) => normalizeTransaction(t, { profileId: 'business' })),
+        modules: {
+          cashFlow: {
+            todaySales: 14200,
+            pendingReceivables: 27700,
+            upcomingOutflows: 38500,
+            hasShortageRisk: true
+          },
+          invoices: [
+            { id: 'INV-204', client: 'Apex Retail Hub', amount: 18500, overdue: true, collected: false },
+            { id: 'INV-209', client: 'Metro Roasters Cafe', amount: 9200, overdue: false, collected: false }
+          ],
+          inventoryExpenses: [
+            { id: 'exp_pkg', vendor: 'PackCraft Corrugated Co.', amount: 6400 },
+            { id: 'exp_log', vendor: 'SwiftLine Logistics', amount: 4200 }
+          ]
+        }
+      }
+    }
+  };
+}
+
+function buildSeedEvents(now = new Date()) {
+  const oneHourAgo = new Date(now.getTime() - 3_600_000).toISOString();
+  const twoHoursAgo = new Date(now.getTime() - 7_200_000).toISOString();
+  const threeHoursAgo = new Date(now.getTime() - 10_800_000).toISOString();
+
+  return {
+    student_hostel: [
+      {
+        eventId: 'seed_hostel_1',
+        profileId: 'student_hostel',
+        eventType: 'feature_opened',
+        featureId: 'food_budget',
+        timestamp: oneHourAgo,
+        metadata: { source: 'seed' }
+      },
+      {
+        eventId: 'seed_hostel_2',
+        profileId: 'student_hostel',
+        eventType: 'quick_action_selected',
+        featureId: 'split_bills',
+        timestamp: twoHoursAgo,
+        metadata: { source: 'seed' }
+      },
+      {
+        eventId: 'seed_hostel_3',
+        profileId: 'student_hostel',
+        eventType: 'payment_completed',
+        featureId: 'food_budget',
+        timestamp: threeHoursAgo,
+        metadata: { category: 'Food' }
+      }
+    ],
+    student_dayscholar: [
+      {
+        eventId: 'seed_day_1',
+        profileId: 'student_dayscholar',
+        eventType: 'feature_opened',
+        featureId: 'travel_pass',
+        timestamp: oneHourAgo,
+        metadata: { source: 'seed' }
+      },
+      {
+        eventId: 'seed_day_2',
+        profileId: 'student_dayscholar',
+        eventType: 'quick_action_selected',
+        featureId: 'travel_pass',
+        timestamp: twoHoursAgo,
+        metadata: { source: 'seed' }
+      },
+      {
+        eventId: 'seed_day_3',
+        profileId: 'student_dayscholar',
+        eventType: 'payment_completed',
+        featureId: 'travel_pass',
+        timestamp: threeHoursAgo,
+        metadata: { category: 'Travel' }
+      }
+    ]
+  };
+}
+
+function buildSeedApprovals() {
+  const art = createApprovalRecord({
+    requestId: 'req_art',
+    teenProfileId: 'teenager',
+    parentProfileId: 'parent',
+    paymentIntentId: 'intent_seed_art',
+    merchant: { id: 'teen_hobby', name: 'Campus Hobby Store', upiId: 'hobbydemo@mock', category: 'Books' },
+    amountPaise: toPaise(650),
+    note: 'Art Supplies Bundle'
+  });
+  const books = createApprovalRecord({
+    requestId: 'req_books',
+    teenProfileId: 'teenager',
+    parentProfileId: 'parent',
+    paymentIntentId: 'intent_seed_books',
+    merchant: { id: 'teen_fair', name: 'Scholastic Mock Fair', upiId: 'bookfair@mock', category: 'Books' },
+    amountPaise: toPaise(400),
+    note: 'School Book Fair Pass'
+  });
+  return {
+    [art.requestId]: art,
+    [books.requestId]: books
+  };
+}
+
+export class InMemoryDemoRepository extends ProfileRepository {
+  constructor() {
+    super();
+    this.resetAll();
+  }
+
+  resetAll() {
+    this.profiles = buildSeedProfiles();
+    this.eventsByProfile = buildSeedEvents();
+    this.lastOrderByProfile = {};
+    this.approvals = buildSeedApprovals();
+    this.learnedRulesByProfile = {};
+  }
+
+  async listApprovals(profileId = null) {
+    const nowMs = Date.now();
+    const list = Object.values(this.approvals)
+      .map((a) => normalizeApprovalExpiry(a, nowMs))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+    for (const item of list) {
+      this.approvals[item.requestId] = item;
+    }
+
+    if (!profileId) return clone(list);
+    const resolved = this.resolveProfileId(profileId);
+    return clone(
+      list.filter((a) => a.teenProfileId === resolved || a.parentProfileId === resolved)
+    );
+  }
+
+  async getApprovalById(requestId) {
+    const found = this.approvals[requestId];
+    if (!found) return null;
+    const normalized = normalizeApprovalExpiry(found, Date.now());
+    this.approvals[requestId] = normalized;
+    return clone(normalized);
+  }
+
+  async saveApproval(record) {
+    this.approvals[record.requestId] = clone(record);
+    // Sync legacy module summary arrays for Teenager & Parent insight generators
+    this.syncApprovalModules();
+    return clone(record);
+  }
+
+  syncApprovalModules() {
+    const all = Object.values(this.approvals);
+    if (this.profiles.teenager) {
+      this.profiles.teenager.financialSnapshot.modules.parentalApprovals = all.map((a) => ({
+        id: a.requestId,
+        item: a.note || a.merchant.name,
+        merchant: a.merchant.name,
+        amount: Math.round(a.amountPaise / 100),
+        status: a.status
+      }));
+    }
+    if (this.profiles.parent) {
+      this.profiles.parent.financialSnapshot.modules.childApprovals = all.map((a) => ({
+        id: a.requestId,
+        childName: 'Aarav (Teen)',
+        item: a.note || a.merchant.name,
+        merchant: a.merchant.name,
+        amount: Math.round(a.amountPaise / 100),
+        status: a.status
+      }));
+    }
+  }
+
+  async getLearnedRules(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    return clone(this.learnedRulesByProfile[resolved] || {});
+  }
+
+  async saveLearnedRule(profileId, { merchantKey, category, entityType, txnId }) {
+    const resolved = this.resolveProfileId(profileId);
+    if (!this.learnedRulesByProfile[resolved]) {
+      this.learnedRulesByProfile[resolved] = {};
+    }
+    if (merchantKey) {
+      this.learnedRulesByProfile[resolved][String(merchantKey).toLowerCase()] = {
+        category,
+        entityType
+      };
+    }
+
+    const profile = this.profiles[resolved];
+    if (profile && txnId) {
+      const txn = profile.financialSnapshot.transactions.find((t) => t.txnId === txnId);
+      if (txn) {
+        txn.category = category;
+        txn.entityType = entityType;
+      }
+    }
+    return clone(this.learnedRulesByProfile[resolved]);
+  }
+
+  resolveProfileId(profileId) {
+    if (profileId === 'student') return 'student_hostel';
+    if (profileId === 'teen') return 'teenager';
+    if (profileId === 'pro') return 'professional';
+    return profileId;
+  }
+
+  async updateProfileSettings(profileId, settings) {
+    const resolved = this.resolveProfileId(profileId);
+    const target = this.profiles[resolved];
+    if (!target) return null;
+
+    if (typeof settings.displayName === 'string') target.displayName = settings.displayName;
+    if (settings.controlMode) {
+      target.identity.controlMode = settings.controlMode;
+      target.identity.ageGroup = settings.controlMode === 'parental_controlled' ? 'below_18' : 'above_18';
+      if (settings.controlMode === 'parental_controlled') {
+        target.familyMembers = [];
+      }
+    }
+    if (typeof settings.occupation === 'string') target.identity.occupation = settings.occupation;
+    if (Array.isArray(settings.responsibilities)) target.identity.responsibilities = clone(settings.responsibilities);
+    if (Array.isArray(settings.familyMembers) && target.identity.controlMode === 'own_controlled') {
+      target.familyMembers = clone(settings.familyMembers);
+    }
+    if (Array.isArray(settings.goals)) target.intent.goals = clone(settings.goals);
+    if (Array.isArray(settings.priorities)) target.intent.priorities = [...new Set(settings.priorities)];
+    if (Array.isArray(settings.pinnedFeatures)) target.intent.pinnedFeatures = [...new Set(settings.pinnedFeatures)];
+    if (typeof settings.approvalThreshold === 'number') {
+      target.financialSnapshot.modules.spendingLimit = {
+        ...(target.financialSnapshot.modules.spendingLimit || { limit: 1000, spent: 0 }),
+        approvalThreshold: settings.approvalThreshold
+      };
+    }
+
+    return clone(target);
+  }
+
+  async listProfiles() {
+    return Object.values(this.profiles).map((p) => ({
+      profileId: p.profileId,
+      displayName: p.displayName,
+      subtitle: p.subtitle,
+      persona: p.identity.persona,
+      roles: p.identity.roles,
+      balancePaise: p.financialSnapshot.balancePaise
+    }));
+  }
+
+  async getProfileById(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    return found ? clone(found) : null;
+  }
+
+  async updatePreferences(profileId, preferences) {
+    const resolved = this.resolveProfileId(profileId);
+    const target = this.profiles[resolved];
+    if (!target) return null;
+
+    if (Array.isArray(preferences.pinnedFeatures)) {
+      target.intent.pinnedFeatures = [...new Set(preferences.pinnedFeatures)];
+    }
+    if (Array.isArray(preferences.dismissedFeatures)) {
+      target.intent.dismissedFeatures = [...new Set(preferences.dismissedFeatures)];
+    }
+    if (Array.isArray(preferences.priorities)) {
+      target.intent.priorities = [...new Set(preferences.priorities)];
+    }
+    if (Array.isArray(preferences.goals)) {
+      target.intent.goals = clone(preferences.goals);
+    }
+
+    return clone(target);
+  }
+
+  async getFinancialSnapshot(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    return found ? clone(found.financialSnapshot) : null;
+  }
+
+  async saveDemoSnapshot(profileId, snapshot) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    if (!found) return null;
+
+    found.financialSnapshot = {
+      ...found.financialSnapshot,
+      ...clone(snapshot),
+      updatedAt: new Date().toISOString()
+    };
+    return clone(found.financialSnapshot);
+  }
+
+  async getLastRankedOrder(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    return clone(this.lastOrderByProfile[resolved] || []);
+  }
+
+  async saveLastRankedOrder(profileId, order) {
+    const resolved = this.resolveProfileId(profileId);
+    this.lastOrderByProfile[resolved] = [...order];
+  }
+
+  async listTransactions(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    if (!found) return null;
+    return clone(found.financialSnapshot.transactions || []);
+  }
+
+  async getTransactionById(profileId, txnId) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    if (!found) return null;
+    const txn = (found.financialSnapshot.transactions || []).find((t) => t.txnId === txnId);
+    return txn ? clone(txn) : null;
+  }
+
+  async updateTransactionFields(profileId, txnId, updates) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    if (!found) return null;
+    const txns = found.financialSnapshot.transactions || [];
+    const idx = txns.findIndex((t) => t.txnId === txnId);
+    if (idx === -1) return null;
+
+    const current = txns[idx];
+    const next = {
+      ...current,
+      ...(typeof updates.note === 'string' ? { note: updates.note } : {}),
+      ...(typeof updates.category === 'string' ? { category: updates.category } : {}),
+      ...(updates.subcategory !== undefined ? { subcategory: updates.subcategory } : {}),
+      ...(updates.entityId ? { entityId: updates.entityId, entityType: updates.entityId } : {})
+    };
+    txns[idx] = next;
+    return clone(next);
+  }
+
+  async saveTransactionsAndBalance(profileId, nextTransactions, nextBalancePaise) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    if (!found) return null;
+    found.financialSnapshot.transactions = clone(nextTransactions);
+    if (typeof nextBalancePaise === 'number') {
+      found.financialSnapshot.balancePaise = nextBalancePaise;
+    }
+    found.financialSnapshot.updatedAt = new Date().toISOString();
+    return clone(found.financialSnapshot);
+  }
+}
+
+export class InMemoryEventRepository extends EventRepository {
+  constructor(demoRepo) {
+    super();
+    this.demoRepo = demoRepo;
+  }
+
+  async listEventsByProfile(profileId) {
+    const resolved = this.demoRepo.resolveProfileId(profileId);
+    return clone(this.demoRepo.eventsByProfile[resolved] || []);
+  }
+
+  async appendEvent(event) {
+    const resolved = this.demoRepo.resolveProfileId(event.profileId);
+    if (!this.demoRepo.eventsByProfile[resolved]) {
+      this.demoRepo.eventsByProfile[resolved] = [];
+    }
+    const stored = { ...clone(event), profileId: resolved };
+    this.demoRepo.eventsByProfile[resolved].unshift(stored);
+    return stored;
+  }
+}

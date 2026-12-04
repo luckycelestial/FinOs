@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ShieldCheck, 
   Lock, 
@@ -12,8 +12,16 @@ import DemoDisclaimerBadge from './DemoDisclaimerBadge';
 
 export default function ProcessingPage({ paymentData, onComplete }) {
   const [stage, setStage] = useState(1);
+  const hasCompletedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
 
   useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  useEffect(() => {
+    hasCompletedRef.current = false;
+
     // Progression of mock processing steps
     const timer1 = setTimeout(() => {
       setStage(2);
@@ -24,7 +32,9 @@ export default function ProcessingPage({ paymentData, onComplete }) {
     }, 1400);
 
     const timer3 = setTimeout(() => {
-      onComplete();
+      if (hasCompletedRef.current) return;
+      hasCompletedRef.current = true;
+      onCompleteRef.current?.();
     }, 2100);
 
     return () => {
@@ -32,7 +42,7 @@ export default function ProcessingPage({ paymentData, onComplete }) {
       clearTimeout(timer2);
       clearTimeout(timer3);
     };
-  }, [onComplete]);
+  }, []);
 
   return (
     <div className="processing-page-container">

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "FinOS Apps",
+  "short_name": "FinOS",
+  "description": "FinOS Adaptive Financial OS Launcher",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090b10",
+  "theme_color": "#0d1119",
+  "icons": [
+    { "src": "/icons/finos-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/finos-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

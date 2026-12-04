@@ -1,0 +1,884 @@
+import express from 'express';
+import { FEATURE_REGISTRY } from '../domain/featureRegistry.js';
+import { evaluateEventForIngestion } from '../domain/behaviourTracker.js';
+import { evaluateProfileDashboard } from '../domain/contextService.js';
+import { assessPayment } from '../domain/preflightEngine.js';
+import { generateFinancialForecast } from '../domain/forecastEngine.js';
+import {
+  createApprovalRecord,
+  resolveApprovalRecord,
+  verifyAndConsumeApproval
+} from '../domain/approvalService.js';
+import {
+  categorizeTransaction,
+  summarizeEntityExpenses
+} from '../domain/categorizationEngine.js';
+import { detectTransactionAnomalies } from '../domain/anomalyEngine.js';
+import { answerFinancialQuestion } from '../domain/assistantService.js';
+import {
+  queryTransactions,
+  recordNewTransaction,
+  applyStatusTransition,
+  createRefundOrReversal,
+  exportTransactionsCsv,
+  BANK_ACCOUNTS_BY_PROFILE
+} from '../domain/transactionService.js';
+import { validate } from '../middleware/validate.js';
+import { HttpError } from '../middleware/errorHandler.js';
+import {
+  profileParamsSchema,
+  txnParamsSchema,
+  updatePreferencesSchema,
+  updateProfileSettingsSchema,
+  ingestEventSchema,
+  demoSnapshotSchema,
+  dashboardResponseSchema,
+  assessPaymentSchema,
+  forecastScenarioSchema,
+  createApprovalSchema,
+  resolveApprovalSchema,
+  completeApprovalSchema,
+  categorizeTransactionSchema,
+  learnCategoryRuleSchema,
+  assistantQuerySchema,
+  transactionFilterQuerySchema,
+  createTransactionSchema,
+  updateTransactionPatchSchema,
+  transitionStatusSchema,
+  refundTransactionSchema
+} from '../schemas/apiSchemas.js';
+
+function asyncHandler(fn) {
+  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
+
+export function createV1Router({ profileRepo, eventRepo, financialProvider, configVersion }) {
+  const router = express.Router();
+  const approvalSubscribers = new Set();
+
+  function broadcastApprovalEvent(type, approval) {
+    const payload = JSON.stringify({ type, approval, timestamp: new Date().toISOString() });
+    for (const res of approvalSubscribers) {
+      try {
+        res.write(`event: approval_update\ndata: ${payload}\n\n`);
+      } catch (_err) {
+        approvalSubscribers.delete(res);
+      }
+    }
+  }
+
+  // 1. Health Check
+  router.get(
+    '/health',
+    asyncHandler(async (_req, res) => {
+      let dbConnected = false;
+      if (typeof profileRepo.checkHealth === 'function') {
+        try {
+          dbConnected = await profileRepo.checkHealth();
+        } catch (_err) {
+          dbConnected = false;
+        }
+      }
+      res.json({
+        status: 'ok',
+        service: 'finos-context-engine',
+        demoOnly: true,
+        storage: profileRepo.storageType || 'memory',
+        databaseConnected: dbConnected,
+        configVersion,
+        timestamp: new Date().toISOString()
+      });
+    })
+  );
+
+  // 2. List all demo profiles
+  router.get(
+    '/profiles',
+    asyncHandler(async (_req, res) => {
+      const profiles = await profileRepo.listProfiles();
+      res.json({ demoOnly: true, profiles });
+    })
+  );
+
+  // 3. Get single demo profile
+  router.get(
+    '/profiles/:profileId',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      res.json({ demoOnly: true, profile });
+    })
+  );
+
+  // 4. Update user intent preferences (pins, dismissals, priorities, goals)
+  router.patch(
+    '/profiles/:profileId/preferences',
+    validate({ params: profileParamsSchema, body: updatePreferencesSchema }),
+    asyncHandler(async (req, res) => {
+      const updated = await profileRepo.updatePreferences(req.params.profileId, req.body);
+      if (!updated) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      res.json({ demoOnly: true, profile: updated });
+    })
+  );
+
+  // 4b. Update full profile settings (controlMode, familyMembers, custom goals, modules/priorities)
+  router.patch(
+    '/profiles/:profileId/settings',
+    validate({ params: profileParamsSchema, body: updateProfileSettingsSchema }),
+    asyncHandler(async (req, res) => {
+      if (typeof profileRepo.updateProfileSettings !== 'function') {
+        throw new HttpError(501, 'Profile settings update not supported by active repository');
+      }
+      const updated = await profileRepo.updateProfileSettings(req.params.profileId, req.body);
+      if (!updated) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      res.json({ demoOnly: true, profile: updated });
+    })
+  );
+
+  // 5. Submit validated demo-only client financial snapshot (non-authoritative)
+  router.post(
+    '/profiles/:profileId/snapshot',
+    validate({ params: profileParamsSchema, body: demoSnapshotSchema }),
+    asyncHandler(async (req, res) => {
+      const updated = await financialProvider.applyValidatedDemoSnapshot(
+        req.params.profileId,
+        req.body
+      );
+      if (!updated) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      res.json({
+        demoOnly: true,
+        authoritative: false,
+        financialSnapshot: updated
+      });
+    })
+  );
+
+  // 6. Ingest behaviour tracking event (validated & deduplicated)
+  router.post(
+    '/events',
+    validate({ body: ingestEventSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.body.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.body.profileId}`);
+      }
+
+      const existing = await eventRepo.listEventsByProfile(profile.profileId);
+      const evaluation = evaluateEventForIngestion(
+        { ...req.body, profileId: profile.profileId },
+        existing
+      );
+
+      if (!evaluation.accepted) {
+        return res.status(200).json({
+          demoOnly: true,
+          accepted: false,
+          duplicate: Boolean(evaluation.duplicate),
+          reason: evaluation.reason,
+          event: evaluation.event
+        });
+      }
+
+      const stored = await eventRepo.appendEvent(evaluation.event);
+      return res.status(201).json({
+        demoOnly: true,
+        accepted: true,
+        duplicate: false,
+        event: stored
+      });
+    })
+  );
+
+  // 7. Get evaluated 4-dimension Financial Context
+  router.get(
+    '/context/:profileId',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.params.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const evaluation = evaluateProfileDashboard({
+        ...bundle,
+        configVersion
+      });
+      res.json({
+        demoOnly: true,
+        configVersion,
+        context: evaluation.financialContext
+      });
+    })
+  );
+
+  // 8. Get ranked adaptive dashboard configuration (response-schema validated)
+  router.get(
+    '/context/:profileId/dashboard',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.params.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const evaluation = evaluateProfileDashboard({
+        ...bundle,
+        configVersion
+      });
+
+      const responsePayload = {
+        demoOnly: evaluation.demoOnly,
+        configVersion: evaluation.configVersion,
+        profileId: evaluation.profileId,
+        persona: evaluation.persona,
+        evaluatedAt: evaluation.evaluatedAt,
+        rankedQuickActionIds: evaluation.rankedQuickActionIds,
+        rankedModuleIds: evaluation.rankedModuleIds,
+        insights: evaluation.insights,
+        relevanceScores: evaluation.relevanceScores,
+        rankingExplanations: evaluation.rankingExplanations,
+        mandatoryFeatures: evaluation.mandatoryFeatures,
+        pinnedFeatures: evaluation.pinnedFeatures
+      };
+
+      const validated = dashboardResponseSchema.parse(responsePayload);
+      await profileRepo.saveLastRankedOrder(
+        bundle.profile.profileId,
+        evaluation.rankedFeatures.map((f) => f.featureId)
+      );
+
+      res.json(validated);
+    })
+  );
+
+  // 9. Get dynamic financial insights
+  router.get(
+    '/context/:profileId/insights',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.params.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const evaluation = evaluateProfileDashboard({
+        ...bundle,
+        configVersion
+      });
+      res.json({
+        demoOnly: true,
+        profileId: evaluation.profileId,
+        persona: evaluation.persona,
+        insights: evaluation.insights
+      });
+    })
+  );
+
+  // 10. Get detailed ranking explanation & component breakdown
+  router.get(
+    '/context/:profileId/explanation',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.params.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const evaluation = evaluateProfileDashboard({
+        ...bundle,
+        configVersion
+      });
+      res.json({
+        demoOnly: true,
+        profileId: evaluation.profileId,
+        persona: evaluation.persona,
+        configVersion: evaluation.configVersion,
+        rankedFeatures: evaluation.rankedFeatures,
+        ineligibleFeatures: evaluation.ineligibleFeatures,
+        mandatoryFeatures: evaluation.mandatoryFeatures
+      });
+    })
+  );
+
+  // 11. List centralized feature registry
+  router.get('/features', (_req, res) => {
+    res.json({
+      demoOnly: true,
+      count: FEATURE_REGISTRY.length,
+      features: FEATURE_REGISTRY
+    });
+  });
+
+  // 12. Payment Preflight Assessment
+  router.post(
+    '/payments/assess',
+    validate({ body: assessPaymentSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.body.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.body.profileId}`);
+      }
+
+      const approvalRecord = req.body.approvalId
+        ? await profileRepo.getApprovalById(req.body.approvalId)
+        : null;
+
+      const assessment = assessPayment({
+        profile: bundle.profile,
+        financialSnapshot: bundle.financialSnapshot,
+        merchant: req.body.merchant,
+        amountPaise: req.body.amountPaise,
+        note: req.body.note,
+        learnedRules: bundle.learnedRules,
+        approvalRecord,
+        paymentIntentId: req.body.paymentIntentId
+      });
+
+      res.json({
+        demoOnly: true,
+        profileId: bundle.profile.profileId,
+        ...assessment
+      });
+    })
+  );
+
+  // 13. Financial Future Timeline & Forecast
+  router.get(
+    '/context/:profileId/forecast',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.params.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+
+      const forecast = generateFinancialForecast({
+        profile: bundle.profile,
+        financialSnapshot: bundle.financialSnapshot
+      });
+
+      res.json({
+        demoOnly: true,
+        profileId: bundle.profile.profileId,
+        ...forecast
+      });
+    })
+  );
+
+  // 14. Non-mutating Scenario Simulation
+  router.post(
+    '/context/:profileId/forecast/simulate',
+    validate({ params: profileParamsSchema, body: forecastScenarioSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.params.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+
+      const forecast = generateFinancialForecast({
+        profile: bundle.profile,
+        financialSnapshot: bundle.financialSnapshot,
+        scenario: req.body
+      });
+
+      res.json({
+        demoOnly: true,
+        profileId: bundle.profile.profileId,
+        nonMutating: true,
+        ...forecast
+      });
+    })
+  );
+
+  // 15. Statistical Anomaly Detection Alerts
+  router.get(
+    '/context/:profileId/anomalies',
+    validate({ params: profileParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.params.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+
+      const result = detectTransactionAnomalies({
+        transactions: bundle.financialSnapshot.transactions,
+        profileId: bundle.profile.profileId
+      });
+
+      res.json({
+        demoOnly: true,
+        profileId: bundle.profile.profileId,
+        ...result
+      });
+    })
+  );
+
+  // 16. Real-Time Parental Approval Stream (SSE)
+  router.get('/approvals/stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, demoOnly: true })}\n\n`);
+
+    approvalSubscribers.add(res);
+    req.on('close', () => {
+      approvalSubscribers.delete(res);
+    });
+  });
+
+  // 17. List Approvals
+  router.get(
+    '/approvals',
+    asyncHandler(async (req, res) => {
+      const profileId = req.query.profileId ? String(req.query.profileId) : null;
+      const approvals = await profileRepo.listApprovals(profileId);
+      res.json({ demoOnly: true, approvals });
+    })
+  );
+
+  // 18. Create Parental Approval Request
+  router.post(
+    '/approvals',
+    validate({ body: createApprovalSchema }),
+    asyncHandler(async (req, res) => {
+      const teen = await profileRepo.getProfileById(req.body.teenProfileId);
+      const parent = await profileRepo.getProfileById(req.body.parentProfileId);
+      if (!teen || !parent) {
+        throw new HttpError(404, 'Teenager or parent profile not found.');
+      }
+
+      const record = createApprovalRecord({
+        teenProfileId: teen.profileId,
+        parentProfileId: parent.profileId,
+        paymentIntentId: req.body.paymentIntentId,
+        merchant: req.body.merchant,
+        amountPaise: req.body.amountPaise,
+        note: req.body.note
+      });
+
+      const saved = await profileRepo.saveApproval(record);
+      broadcastApprovalEvent('created', saved);
+
+      res.status(201).json({ demoOnly: true, approval: saved });
+    })
+  );
+
+  // 19. Resolve Parental Approval (Approve / Decline)
+  router.post(
+    '/approvals/:requestId/resolve',
+    validate({ body: resolveApprovalSchema }),
+    asyncHandler(async (req, res) => {
+      const existing = await profileRepo.getApprovalById(req.params.requestId);
+      if (!existing) {
+        throw new HttpError(404, `Approval request not found: ${req.params.requestId}`);
+      }
+
+      const actorProfile = await profileRepo.getProfileById(req.body.actorProfileId);
+      if (!actorProfile) {
+        throw new HttpError(404, `Actor profile not found: ${req.body.actorProfileId}`);
+      }
+
+      const resolution = resolveApprovalRecord(existing, {
+        actorProfile,
+        decision: req.body.decision,
+        resolutionNote: req.body.resolutionNote
+      });
+
+      if (!resolution.ok) {
+        if (resolution.record) {
+          await profileRepo.saveApproval(resolution.record);
+        }
+        throw new HttpError(resolution.status, resolution.error);
+      }
+
+      const saved = await profileRepo.saveApproval(resolution.record);
+      broadcastApprovalEvent('resolved', saved);
+
+      res.json({ demoOnly: true, approval: saved });
+    })
+  );
+
+  // 20. Verify & Consume Approved Payment Intent (Prevents Replay)
+  router.post(
+    '/approvals/:requestId/complete',
+    validate({ body: completeApprovalSchema }),
+    asyncHandler(async (req, res) => {
+      const existing = await profileRepo.getApprovalById(req.params.requestId);
+      if (!existing) {
+        throw new HttpError(404, `Approval request not found: ${req.params.requestId}`);
+      }
+
+      const verification = verifyAndConsumeApproval(existing, req.body);
+      if (!verification.ok) {
+        throw new HttpError(409, verification.reason);
+      }
+
+      const saved = await profileRepo.saveApproval(verification.record);
+      broadcastApprovalEvent('completed', saved);
+
+      res.json({ demoOnly: true, approval: saved });
+    })
+  );
+
+  // 21. Transaction Categorization & Entity Separation
+  router.post(
+    '/transactions/categorize',
+    validate({ body: categorizeTransactionSchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.body.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.body.profileId}`);
+      }
+
+      const result = categorizeTransaction({
+        merchant: req.body.merchant,
+        note: req.body.note,
+        amountPaise: req.body.amountPaise,
+        existingCategory: req.body.existingCategory,
+        profile: bundle.profile,
+        learnedRules: bundle.learnedRules
+      });
+
+      const entitySummary = summarizeEntityExpenses(bundle.financialSnapshot.transactions);
+      res.json({
+        demoOnly: true,
+        profileId: bundle.profile.profileId,
+        categorization: result,
+        entitySummary
+      });
+    })
+  );
+
+  // 22. Learn User Category / Entity Correction
+  router.post(
+    '/transactions/learn',
+    validate({ body: learnCategoryRuleSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.body.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.body.profileId}`);
+      }
+
+      const rules = await profileRepo.saveLearnedRule(profile.profileId, {
+        merchantKey: req.body.merchantKey,
+        category: req.body.category,
+        entityType: req.body.entityType,
+        txnId: req.body.txnId
+      });
+
+      res.json({
+        demoOnly: true,
+        profileId: profile.profileId,
+        learnedRules: rules
+      });
+    })
+  );
+
+  // 23. Context-Aware Financial Assistant
+  router.post(
+    '/assistant/query',
+    validate({ body: assistantQuerySchema }),
+    asyncHandler(async (req, res) => {
+      const bundle = await financialProvider.getProfileAndData(req.body.profileId);
+      if (!bundle) {
+        throw new HttpError(404, `Profile not found: ${req.body.profileId}`);
+      }
+
+      const result = await answerFinancialQuestion({
+        question: req.body.question,
+        profile: bundle.profile,
+        financialSnapshot: bundle.financialSnapshot,
+        events: bundle.events,
+        approvals: bundle.approvals,
+        learnedRules: bundle.learnedRules
+      });
+
+      res.json({
+        demoOnly: true,
+        profileId: bundle.profile.profileId,
+        ...result
+      });
+    })
+  );
+
+  // 24. Reset Demo Repository State (For Reproducible Hackathon Demos)
+  router.post(
+    '/demo/reset',
+    asyncHandler(async (_req, res) => {
+      await profileRepo.resetAll?.();
+      broadcastApprovalEvent('reset', null);
+      res.json({
+        demoOnly: true,
+        reset: true,
+        timestamp: new Date().toISOString()
+      });
+    })
+  );
+
+  // =========================================================================
+  // IF-01: Unified Transaction History & Payment Status Endpoints
+  // =========================================================================
+
+  // 25. List & filter profile transactions with summary and facets
+  router.get(
+    '/transactions/:profileId',
+    validate({ params: profileParamsSchema, query: transactionFilterQuerySchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const snapshot = await profileRepo.getFinancialSnapshot(profile.profileId);
+      const result = queryTransactions(snapshot.transactions || [], req.query);
+
+      res.json({
+        demoOnly: true,
+        profileId: profile.profileId,
+        balancePaise: snapshot.balancePaise,
+        bankAccounts: BANK_ACCOUNTS_BY_PROFILE[profile.profileId] || [],
+        transactions: result.items,
+        totalCount: result.totalCount,
+        page: result.page,
+        limit: result.limit,
+        hasMore: result.hasMore,
+        summary: result.summary,
+        facets: result.facets
+      });
+    })
+  );
+
+  // 26. Export filtered transactions for a single profile as CSV (formula-injection protected)
+  router.get(
+    '/transactions/:profileId/export',
+    validate({ params: profileParamsSchema, query: transactionFilterQuerySchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const snapshot = await profileRepo.getFinancialSnapshot(profile.profileId);
+      const result = queryTransactions(snapshot.transactions || [], {
+        ...req.query,
+        page: 1,
+        limit: 200
+      });
+      const csv = exportTransactionsCsv(result.allFiltered);
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="finos-${profile.profileId}-transactions.csv"`
+      );
+      res.send(csv);
+    })
+  );
+
+  // 27. Get single transaction detail
+  router.get(
+    '/transactions/:profileId/:txnId',
+    validate({ params: txnParamsSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const txn = await profileRepo.getTransactionById(profile.profileId, req.params.txnId);
+      if (!txn) {
+        throw new HttpError(404, `Transaction not found: ${req.params.txnId}`);
+      }
+      res.json({ demoOnly: true, transaction: txn });
+    })
+  );
+
+  // 28. Record a new simulated transaction (idempotent + insufficient funds guard)
+  router.post(
+    '/transactions/:profileId',
+    validate({ params: profileParamsSchema, body: createTransactionSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const snapshot = await profileRepo.getFinancialSnapshot(profile.profileId);
+      const existing = snapshot.transactions || [];
+      const bankList = BANK_ACCOUNTS_BY_PROFILE[profile.profileId] || [];
+      const bank = bankList.find((b) => b.bankAccountId === req.body.bankAccountId) || bankList[0];
+
+      const rec = recordNewTransaction({
+        rawTxn: {
+          ...req.body,
+          profileId: profile.profileId,
+          bankAccountId: bank?.bankAccountId,
+          bankAccountLabel: bank?.label,
+          ingestionSource: 'finos_demo_checkout'
+        },
+        existingTransactions: existing,
+        balancePaise: snapshot.balancePaise
+      });
+
+      if (!rec.ok) {
+        throw new HttpError(rec.statusCode, rec.error);
+      }
+
+      if (!rec.duplicate) {
+        await profileRepo.saveTransactionsAndBalance(
+          profile.profileId,
+          [rec.transaction, ...existing],
+          rec.nextBalancePaise
+        );
+
+        if (rec.transaction.status === 'successful') {
+          const evEval = evaluateEventForIngestion(
+            {
+              eventId: `txn_ev_${rec.transaction.txnId}`,
+              profileId: profile.profileId,
+              eventType: 'payment_completed',
+              featureId: 'scan_pay',
+              timestamp: rec.transaction.timestamp,
+              metadata: {
+                category: rec.transaction.category,
+                paymentSource: rec.transaction.paymentSource,
+                amountPaise: rec.transaction.amountPaise
+              }
+            },
+            await eventRepo.listEventsByProfile(profile.profileId)
+          );
+          if (evEval.accepted) {
+            await eventRepo.appendEvent(evEval.event);
+          }
+        }
+      }
+
+      res.status(rec.duplicate ? 200 : 201).json({
+        demoOnly: true,
+        duplicate: rec.duplicate,
+        transaction: rec.transaction,
+        balancePaise: rec.nextBalancePaise
+      });
+    })
+  );
+
+  // 29. Update transaction note or category (never mutates amount/UTR)
+  router.patch(
+    '/transactions/:profileId/:txnId',
+    validate({ params: txnParamsSchema, body: updateTransactionPatchSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const updated = await profileRepo.updateTransactionFields(
+        profile.profileId,
+        req.params.txnId,
+        req.body
+      );
+      if (!updated) {
+        throw new HttpError(404, `Transaction not found: ${req.params.txnId}`);
+      }
+      if (req.body.category && updated.merchant?.upiId) {
+        await profileRepo.saveLearnedRule(profile.profileId, {
+          merchantKey: updated.merchant.upiId,
+          category: updated.category,
+          entityType: updated.entityId,
+          txnId: updated.txnId
+        });
+      }
+      res.json({ demoOnly: true, transaction: updated });
+    })
+  );
+
+  // 30. Transition payment status (validates state machine + updates balance once)
+  router.post(
+    '/transactions/:profileId/:txnId/status',
+    validate({ params: txnParamsSchema, body: transitionStatusSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const snapshot = await profileRepo.getFinancialSnapshot(profile.profileId);
+      const txns = snapshot.transactions || [];
+      const idx = txns.findIndex((t) => t.txnId === req.params.txnId);
+      if (idx === -1) {
+        throw new HttpError(404, `Transaction not found: ${req.params.txnId}`);
+      }
+
+      const result = applyStatusTransition({
+        transaction: txns[idx],
+        nextStatus: req.body.status,
+        balancePaise: snapshot.balancePaise,
+        reason: req.body.reason
+      });
+      if (!result.ok) {
+        throw new HttpError(result.statusCode, result.error);
+      }
+
+      const nextTxns = [...txns];
+      nextTxns[idx] = result.transaction;
+      await profileRepo.saveTransactionsAndBalance(
+        profile.profileId,
+        nextTxns,
+        result.nextBalancePaise
+      );
+
+      res.json({
+        demoOnly: true,
+        transaction: result.transaction,
+        balancePaise: result.nextBalancePaise
+      });
+    })
+  );
+
+  // 31. Refund or reverse a successful debit transaction (single-use)
+  router.post(
+    '/transactions/:profileId/:txnId/refund',
+    validate({ params: txnParamsSchema, body: refundTransactionSchema }),
+    asyncHandler(async (req, res) => {
+      const profile = await profileRepo.getProfileById(req.params.profileId);
+      if (!profile) {
+        throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
+      }
+      const snapshot = await profileRepo.getFinancialSnapshot(profile.profileId);
+      const txns = snapshot.transactions || [];
+      const idx = txns.findIndex((t) => t.txnId === req.params.txnId);
+      if (idx === -1) {
+        throw new HttpError(404, `Transaction not found: ${req.params.txnId}`);
+      }
+
+      const refundRes = createRefundOrReversal({
+        originalTxn: txns[idx],
+        mode: req.body.mode,
+        balancePaise: snapshot.balancePaise,
+        reason: req.body.reason
+      });
+      if (!refundRes.ok) {
+        throw new HttpError(refundRes.statusCode, refundRes.error);
+      }
+
+      const nextTxns = [...txns];
+      nextTxns[idx] = refundRes.updatedOriginal;
+      nextTxns.unshift(refundRes.refundCreditTxn);
+
+      await profileRepo.saveTransactionsAndBalance(
+        profile.profileId,
+        nextTxns,
+        refundRes.nextBalancePaise
+      );
+
+      res.status(201).json({
+        demoOnly: true,
+        originalTransaction: refundRes.updatedOriginal,
+        refundTransaction: refundRes.refundCreditTxn,
+        balancePaise: refundRes.nextBalancePaise
+      });
+    })
+  );
+
+  return router;
+}

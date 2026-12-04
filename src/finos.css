@@ -185,6 +185,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
   transition: max-width 0.35s var(--finos-ease), border-radius 0.35s var(--finos-ease);
 }
 
@@ -752,8 +753,8 @@
 /* Bottom Navigation Bar (Solid, Clean without Icon Pill Boxes) */
 .finos-bottom-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 0.5rem 0.5rem 0.6rem;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 0.5rem 0.35rem 0.6rem;
   background: #0d1119;
   border-top: 1px solid var(--finos-border);
   flex-shrink: 0;
@@ -950,4 +951,528 @@
     flex-shrink: 0;
     padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
   }
+}
+
+/* =====================================================================
+   PWA Path Launcher (/ route) & Profile Page (Below 18 vs Above 18)
+   ===================================================================== */
+.finos-launcher-wrap {
+  padding: 1.15rem 1rem 1.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.finos-launcher-hero {
+  background: #121723;
+  border: 1px solid #242d42;
+  border-radius: 16px;
+  padding: 1rem 1.05rem;
+}
+
+.finos-launcher-hero h2 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-bottom: 0.3rem;
+}
+
+.finos-launcher-hero p {
+  font-size: 0.78rem;
+  color: var(--finos-text-muted);
+  line-height: 1.45;
+}
+
+.finos-launcher-status {
+  margin-top: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #34d399;
+}
+
+.finos-launcher-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.finos-launcher-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 0.95rem;
+  background: #111622;
+  border: 1px solid #222a3e;
+  border-left: 4px solid var(--launch-accent, #6366f1);
+  border-radius: 14px;
+  text-decoration: none;
+  color: #f1f5f9;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+
+.finos-launcher-card:hover {
+  border-color: var(--launch-accent, #6366f1);
+  transform: translateY(-1px);
+}
+
+.finos-launcher-card-info strong {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.finos-launcher-card-info span {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--finos-text-muted);
+  margin-top: 0.12rem;
+}
+
+.finos-launcher-card-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.finos-launcher-path {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  color: var(--launch-accent, #818cf8);
+  font-weight: 600;
+}
+
+.finos-launcher-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--finos-text-dim);
+}
+
+/* Profile Page */
+.finos-profile-page {
+  padding: 0.75rem 0.9rem 5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.finos-profile-card {
+  background: #111622;
+  border: 1px solid #222a3e;
+  border-radius: 16px;
+  padding: 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.finos-profile-card.compact {
+  padding: 0.8rem 0.95rem;
+}
+
+.finos-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.finos-profile-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--persona-accent, #6366f1);
+  color: #ffffff;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.finos-profile-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.finos-profile-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.finos-profile-title-row h2 {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.finos-mode-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--persona-accent, #818cf8);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.finos-profile-sub {
+  font-size: 0.75rem;
+  color: var(--finos-text-muted);
+  margin-top: 0.15rem;
+}
+
+.finos-storage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #1e2638;
+  font-size: 0.71rem;
+  color: var(--finos-text-dim);
+}
+
+.finos-storage-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.finos-storage-row code {
+  font-family: 'JetBrains Mono', monospace;
+  color: #cbd5e1;
+}
+
+.finos-saved-txt {
+  color: #34d399 !important;
+  font-weight: 600;
+}
+
+.finos-profile-section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  color: var(--persona-accent, #818cf8);
+}
+
+.finos-profile-section-head h3 {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.finos-profile-section-head p {
+  font-size: 0.72rem;
+  color: var(--finos-text-muted);
+  margin-top: 0.1rem;
+}
+
+.finos-governance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.6rem;
+}
+
+.finos-gov-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.7rem;
+  background: #0d1119;
+  border: 1px solid #242d42;
+  border-radius: 12px;
+  text-align: left;
+  color: #cbd5e1;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.finos-gov-option.active {
+  background: #171f33;
+  border-color: var(--persona-accent, #6366f1);
+  color: #ffffff;
+}
+
+.finos-gov-icon {
+  margin-top: 0.1rem;
+  color: var(--persona-accent, #818cf8);
+  flex-shrink: 0;
+}
+
+.finos-gov-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.finos-gov-copy strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.finos-gov-copy span {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--persona-accent, #818cf8);
+}
+
+.finos-gov-copy small {
+  font-size: 0.66rem;
+  color: var(--finos-text-dim);
+  line-height: 1.25;
+}
+
+.finos-guardian-box {
+  background: #0d1119;
+  border: 1px solid #263148;
+  border-radius: 12px;
+  padding: 0.7rem 0.75rem;
+}
+
+.finos-guardian-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.finos-guardian-row strong {
+  font-size: 0.78rem;
+  color: #f8fafc;
+  display: block;
+}
+
+.finos-guardian-row p {
+  font-size: 0.7rem;
+  color: var(--finos-text-muted);
+  margin-top: 0.15rem;
+}
+
+.finos-threshold-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex-shrink: 0;
+  width: 78px;
+}
+
+.finos-threshold-wrap label {
+  font-size: 0.66rem;
+  color: var(--finos-text-dim);
+}
+
+.finos-threshold-wrap input,
+.finos-field input,
+.finos-inline-add input,
+.finos-inline-add select {
+  width: 100%;
+  background: #0d1119;
+  border: 1px solid #28324a;
+  border-radius: 10px;
+  padding: 0.5rem 0.6rem;
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-family: inherit;
+}
+
+.finos-profile-form,
+.finos-inline-add {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.finos-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.finos-field span {
+  font-size: 0.72rem;
+  color: var(--finos-text-muted);
+  font-weight: 600;
+}
+
+.finos-inline-row2 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.finos-solid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  background: var(--persona-accent, #6366f1);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+}
+
+.finos-solid-btn.secondary {
+  background: #1a2236;
+  border: 1px solid #2e3954;
+  color: #e2e8f0;
+}
+
+.finos-locked-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #0d1119;
+  border: 1px solid #252e44;
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+  font-size: 0.74rem;
+  color: var(--finos-text-muted);
+}
+
+.finos-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.finos-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  background: #0d1119;
+  border: 1px solid #222b40;
+  border-radius: 10px;
+}
+
+.finos-list-row strong {
+  display: block;
+  font-size: 0.79rem;
+  color: #f1f5f9;
+}
+
+.finos-list-meta {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--finos-text-muted);
+  margin-top: 0.1rem;
+}
+
+.finos-icon-del {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #1a2132;
+  color: #f87171;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.finos-empty-hint {
+  font-size: 0.74rem;
+  color: var(--finos-text-dim);
+}
+
+.finos-feature-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.finos-feature-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.7rem;
+  background: #0d1119;
+  border: 1px solid #222b40;
+  border-radius: 10px;
+  text-align: left;
+  color: #e2e8f0;
+}
+
+.finos-feature-check.pinned {
+  background: #161e31;
+  border-color: var(--persona-accent, #6366f1);
+}
+
+.finos-feat-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.finos-feat-kind {
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--finos-text-dim);
+  min-width: 44px;
+}
+
+.finos-feat-left strong {
+  font-size: 0.77rem;
+  font-weight: 600;
+}
+
+.finos-feat-state {
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--persona-accent, #818cf8);
+}
+
+.finos-app-route-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.finos-app-route-foot strong {
+  display: block;
+  font-size: 0.76rem;
+  color: #f1f5f9;
+}
+
+.finos-app-route-foot p {
+  font-size: 0.69rem;
+  color: var(--finos-text-dim);
+  margin-top: 0.1rem;
+}
+
+.finos-launcher-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 9px;
+  background: #192133;
+  border: 1px solid #2a344d;
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-decoration: none;
+  flex-shrink: 0;
 }

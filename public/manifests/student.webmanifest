@@ -1,0 +1,16 @@
+{
+  "id": "/student",
+  "name": "FinOS Student",
+  "short_name": "FinOS Student",
+  "description": "FinOS Smart Campus & Allowance Manager",
+  "start_url": "/student",
+  "scope": "/student",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090b10",
+  "theme_color": "#0d1119",
+  "icons": [
+    { "src": "/icons/student-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/student-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

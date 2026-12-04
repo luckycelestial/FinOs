@@ -812,7 +812,7 @@ export const PERSONA_CONFIGS = {
         data: {
           requests: [
             {
-              id: 'cap_art',
+              id: 'req_art',
               childName: 'Aarav (Teen)',
               item: 'Art Supplies Bundle',
               merchant: 'Campus Hobby Store',
@@ -821,7 +821,7 @@ export const PERSONA_CONFIGS = {
               requestedAt: '18 mins ago'
             },
             {
-              id: 'cap_books',
+              id: 'req_books',
               childName: 'Riya (School)',
               item: 'School Book Fair Pass',
               merchant: 'Scholastic Mock Fair',
@@ -1134,6 +1134,213 @@ export const PERSONA_CONFIGS = {
         timestamp: 'Yesterday, 05:15 PM',
         note: 'Packaging boxes restock',
         simulated: true
+      }
+    ]
+  }
+};
+
+export const STUDENT_DEMO_PROFILES = {
+  student_hostel: {
+    profileId: 'student_hostel',
+    label: 'Student A • Hostel',
+    eyebrow: 'Hey Hostel Student, ready for class?',
+    initialBalance: 2450,
+    secondaryPill: 'Food left: ₹350',
+    moduleOverrides: {
+      foodBudget: { budget: 2000, baseSpent: 1650 },
+      travelPass: { metroBalance: 420, monthlyTravelCap: 800, travelSpent: 160 }
+    },
+    initialTransactions: [
+      {
+        txnId: 'TXN-MOCK-STU-A1',
+        utr: '628994827104',
+        amount: 250,
+        type: 'debit',
+        status: 'successful',
+        paymentSource: 'google_pay',
+        bankAccountId: 'bank_state_4321',
+        bankAccountLabel: 'State Mock Bank •••• 4321',
+        category: 'Food',
+        merchant: {
+          id: 'cafeteria',
+          name: 'Campus Cafeteria Mock',
+          upiId: 'cafeteria@mockupi',
+          avatarBg: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+          initial: 'C'
+        },
+        timestamp: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        note: 'Canteen lunch combo'
+      },
+      {
+        txnId: 'TXN-MOCK-STU-A-PEND',
+        utr: '628994827299',
+        amount: 299,
+        type: 'debit',
+        status: 'pending',
+        paymentSource: 'phonepe',
+        bankAccountId: 'bank_state_4321',
+        bankAccountLabel: 'State Mock Bank •••• 4321',
+        category: 'Subscription',
+        merchant: {
+          id: 'campus_wifi',
+          name: 'Campus Fiber Wi-Fi',
+          upiId: 'campuswifi@mock',
+          avatarBg: 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)',
+          initial: 'W'
+        },
+        timestamp: new Date(Date.now() - 4 * 3_600_000).toISOString(),
+        note: 'Hostel Wi-Fi monthly plan (awaiting settlement)'
+      },
+      {
+        txnId: 'TXN-MOCK-STU-A2',
+        utr: '628994810293',
+        amount: 320,
+        type: 'debit',
+        status: 'successful',
+        paymentSource: 'finos',
+        bankAccountId: 'bank_state_4321',
+        bankAccountLabel: 'State Mock Bank •••• 4321',
+        category: 'Bill Split Settlement',
+        merchant: {
+          id: 'hostel_split',
+          name: 'Hostel Mess & Pizza Split',
+          upiId: 'kabir.hostel@mock',
+          avatarBg: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+          initial: 'H'
+        },
+        timestamp: new Date(Date.now() - 22 * 3_600_000).toISOString(),
+        note: 'Hostel group dinner share'
+      },
+      {
+        txnId: 'TXN-MOCK-STU-A-FAIL',
+        utr: '628994810140',
+        amount: 140,
+        type: 'debit',
+        status: 'failed',
+        paymentSource: 'paytm',
+        bankAccountId: 'bank_state_4321',
+        bankAccountLabel: 'State Mock Bank •••• 4321',
+        category: 'Food',
+        merchant: {
+          id: 'caf_express',
+          name: 'Cafeteria Express Counter',
+          upiId: 'cafexpress@mock',
+          avatarBg: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
+          initial: 'C'
+        },
+        timestamp: new Date(Date.now() - 28 * 3_600_000).toISOString(),
+        note: 'Gateway timeout during peak hour'
+      },
+      {
+        txnId: 'TXN-MOCK-STU-A4',
+        utr: '628994808210',
+        amount: 210,
+        type: 'debit',
+        status: 'successful',
+        paymentSource: 'google_pay',
+        bankAccountId: 'bank_hdfc_7712',
+        bankAccountLabel: 'Campus Savings Mock •••• 7712',
+        category: 'Food',
+        merchant: {
+          id: 'catering',
+          name: 'Catering Events Demo',
+          upiId: 'cateringdemo@mock',
+          avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+          initial: 'C'
+        },
+        timestamp: new Date(Date.now() - 50 * 3_600_000).toISOString(),
+        note: 'Club catering snacks'
+      },
+      {
+        txnId: 'TXN-MOCK-STU-A-REF-CR',
+        utr: '628994801351',
+        amount: 350,
+        type: 'credit',
+        status: 'successful',
+        paymentSource: 'finos',
+        bankAccountId: 'bank_state_4321',
+        bankAccountLabel: 'State Mock Bank •••• 4321',
+        category: 'Books',
+        subcategory: 'Refund',
+        originalTxnId: 'TXN-MOCK-STU-A-REF-ORIG',
+        merchant: {
+          id: 'bookstore_ref',
+          name: 'College Bookstore Demo (Refund)',
+          upiId: 'bookstore@mockupi',
+          avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+          initial: 'B'
+        },
+        timestamp: new Date(Date.now() - 70 * 3_600_000).toISOString(),
+        note: 'Refund for cancelled lab manual order'
+      },
+      {
+        txnId: 'TXN-MOCK-STU-A-REF-ORIG',
+        utr: '628994801350',
+        amount: 350,
+        type: 'debit',
+        status: 'refunded',
+        refundedByTxnId: 'TXN-MOCK-STU-A-REF-CR',
+        paymentSource: 'finos',
+        bankAccountId: 'bank_state_4321',
+        bankAccountLabel: 'State Mock Bank •••• 4321',
+        category: 'Books',
+        merchant: {
+          id: 'bookstore',
+          name: 'College Bookstore Demo',
+          upiId: 'bookstore@mockupi',
+          avatarBg: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+          initial: 'B'
+        },
+        timestamp: new Date(Date.now() - 75 * 3_600_000).toISOString(),
+        note: 'Lab manual pre-order (refunded)'
+      }
+    ]
+  },
+  student_dayscholar: {
+    profileId: 'student_dayscholar',
+    label: 'Student B • Day Scholar',
+    eyebrow: 'Hey Day Scholar, smooth commute today?',
+    initialBalance: 2850,
+    secondaryPill: 'Metro pass: ₹110',
+    moduleOverrides: {
+      foodBudget: { budget: 2000, baseSpent: 390 },
+      travelPass: { metroBalance: 110, monthlyTravelCap: 1500, travelSpent: 1350 },
+      settledSplitIds: ['split_pizza']
+    },
+    initialTransactions: [
+      {
+        txnId: 'TXN-MOCK-STU-B1',
+        utr: '628994899001',
+        amount: 450,
+        type: 'debit',
+        status: 'completed',
+        category: 'Fuel',
+        merchant: {
+          id: 'fuel_demo',
+          name: 'Highway Fuel Station Demo',
+          upiId: 'fuelhub@mock',
+          avatarBg: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+          initial: 'F'
+        },
+        timestamp: 'Today, 08:45 AM',
+        note: 'Scooter fuel refill'
+      },
+      {
+        txnId: 'TXN-MOCK-STU-B2',
+        utr: '628994899002',
+        amount: 300,
+        type: 'debit',
+        status: 'completed',
+        category: 'Travel',
+        merchant: {
+          id: 'metro_demo',
+          name: 'City Metro Smart Pass',
+          upiId: 'metrotransit@mock',
+          avatarBg: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+          initial: 'M'
+        },
+        timestamp: 'Yesterday, 06:15 PM',
+        note: 'Commute smart card recharge'
       }
     ]
   }

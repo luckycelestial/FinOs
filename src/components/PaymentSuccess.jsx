@@ -17,6 +17,7 @@ import {
   FileText
 } from 'lucide-react';
 import { formatINR, DEMO_USER } from '../utils/mockData';
+import { formatTxnDateTime } from '../utils/transactionModel';
 import { soundFx } from '../utils/audio';
 
 export default function PaymentSuccess({ 
@@ -137,7 +138,7 @@ export default function PaymentSuccess({
 
             <div className="receipt-row">
               <span className="detail-label">Date & Time</span>
-              <span className="detail-value">{transaction.timestamp}</span>
+              <span className="detail-value">{formatTxnDateTime(transaction.timestamp)}</span>
             </div>
 
             <div className="receipt-row">
