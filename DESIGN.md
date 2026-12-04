@@ -131,27 +131,29 @@
 ---
 
 ## 4. FinOS Screen Blueprints
-1. **Standalone PWA Launcher (`/`):**
-   - Midnight Blue (`#002e6e`) header banner introducing the 5 installable FinOS modes (`/teen`, `/student`, `/pro`, `/parent`, `/business`) with crisp `#ffffff` `16px` cards and live synced balances.
+1. **Unified Onboarding (`OnboardingScreen`):**
+   - Midnight Blue (`#002e6e`) trust header with `F` FinOS mark, full name, occupation, immutable Age Group (`Above 18` Full Access vs `Below 18` Parental Guarded), optional Business Name, `Enter FinOS` (`#00b9f1`), and `Quick Demo Sign-In`.
 2. **Super App Home Screen (`home` tab):**
-   - Midnight Blue (`#002e6e`) hero header with profile/UPI pill, theme switch, and live balance
+   - Midnight Blue (`#002e6e`) hero header with profile/QR avatar, copyable UPI ID pill, Light/Dark theme switch, sound/stand controls, and live balance
    - Overlapping 4-action quick transfer card (`-20px` negative margin)
    - FinOS Wallet & UPI Lite strip (`+ Add Money` / Receive QR pill)
-   - Horizontal Promo & Insight Banner Carousel (`16px` radius)
-   - *Shortcuts & Utilities* `4xN` grid card (adaptive persona modules)
-   - *Recent & Frequent Contacts* circular bubble strip
-   - Adaptive Persona Modules stack (budgets, goals, approvals, EMIs, invoices) & Recent Activity passbook preview
-   - Sticky bottom nav bar (`Home`, `Insights`, centered floating `Scan Any QR` in `#002e6e` + `#00b9f1` ring, `History`, `Profile`)
-3. **Insights & Forecast Tab (`insights` tab):**
+   - Horizontal Promo & Intelligence Banner Carousel (`16px` radius)
+   - *Utilities & Shortcuts* `4xN` grid card (adaptive persona modules)
+   - *People & Billers* circular bubble strip
+   - Adaptive Persona Modules stack & Recent Activity passbook preview
+   - Horizontally scrollable bottom nav bar (`Home`, `Personal`, floating `Scan QR` in `#002e6e` + `#00b9f1` ring, `Family`, `Business`, `Invest`, `User`) with visibility controlled in `ProfilePage`.
+3. **Spaces (`Personal`, `Savings`, `Investments`, `Neo4j Family Graph`, `Neo4j Business Graph`):**
+   - Midnight Blue subpage header with back button & Neo4j graph badge (`Neo4j`), crisp `16px` light/dark cards, interactive SVG relationship graphs styled in `#002e6e` / `#00b9f1` / `#00b976` / `#f59e0b`, and `SpaceInsightsAndHistory` with inline Space vs. Total History toggle.
+4. **Insights & Forecast Tab (`insights` tab):**
    - Stage 2 `ForecastTimelineCard` (7/30/90-day & 13-week projection + What-If Simulator), `FinancialAlertsSection`, AI Assistant trigger, Context Engine Inspector, and full adaptive module cards.
-4. **Profile & Governance Tab (`profile` tab):**
-   - Immutable Account Age Tier (`Below 18` vs `18 & Above`) and Parental Lock status, Identity settings, Family Members, Custom Goals, and Feature Pinning (`Context Engine` overrides).
-5. **5-Step Simulated UPI Flow:**
-   - **Scan (`QRScanner`):** Dark camera viewfinder with `#00b9f1` animated corner scan brackets + instant demo merchant tabs & custom QR builder.
-   - **Amount (`AmountPage`):** Verified merchant header, borderless `36px` bold `₹` input, quick-amount chips, bank selector, and real-time Stage 2 Payment Preflight Engine cards + inline Parental Approval request flow.
+5. **User / Profile & Governance Tab (`profile` tab):**
+   - Immutable Account Age Tier (`Below 18` vs `18 & Above`), Parental Lock status, Bottom Navigation Spaces toggles, Custom Goals, Feature Pinning, and quick demo persona links (`/ramesh`, `/ashok`, `/vikram`, `/velraj`).
+6. **5-Step Simulated UPI Flow:**
+   - **Scan (`QRScanner`):** Dark camera viewfinder (`#06142e`) with `#00b9f1` animated corner scan brackets + `RealQrCode` fallback + 2 clear actions: `Mock QR` (`#00b9f1`) and `Upload QR` (outlined).
+   - **Amount (`AmountPage`):** Verified merchant header, centered `₹` display, quick-amount chips, note input, Payment Check preflight cards, custom in-app numeric keypad, `UPI App (Real)` / `Demo PIN (1234)` rail toggle, and bank selector.
    - **PIN (`PinPage`):** Masked 4-digit keypad (`1234` demo PIN) with bank indicator and tactile key feedback.
    - **Processing (`ProcessingPage`):** Dual-blue orbital progress ring with 3-step deterministic transition.
-   - **Success (`PaymentSuccess`):** Dual-blue + emerald fireworks confirmation, copyable Txn ID / UTR, and `8px`-radius action buttons.
+   - **Success (`PaymentSuccess`):** Dual-blue hero confirmation band (`#002e6e` → `#0077b6`) with `#00b976` checkmark + confetti, `16px` receipt card, inline **Split This Expense** panel (`2–5 people`), and `Done` / `Split` / `Pay Again` / `History` buttons.
 
 ---
 

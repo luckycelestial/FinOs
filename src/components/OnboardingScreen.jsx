@@ -29,29 +29,36 @@ export default function OnboardingScreen({ onComplete, loading = false }) {
 
   return (
     <div className="oled-flow-screen" style={{ justifyContent: 'center', padding: '1.25rem 1.1rem' }}>
-      <div style={{ marginBottom: '1.1rem' }}>
+      <div
+        style={{
+          background: 'linear-gradient(145deg, #002e6e 0%, #004ea8 100%)',
+          borderRadius: '16px',
+          padding: '1.15rem 1.1rem',
+          color: '#ffffff',
+          marginBottom: '0.35rem'
+        }}
+      >
         <div
           style={{
-            width: 46,
-            height: 46,
-            borderRadius: '14px',
-            background: '#6d28d9',
+            width: 44,
+            height: 44,
+            borderRadius: '12px',
+            background: '#00b9f1',
             color: '#ffffff',
-            fontFamily: 'var(--font-display)',
             fontWeight: 800,
-            fontSize: '1.3rem',
+            fontSize: '1.25rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            marginBottom: '0.85rem'
+            marginBottom: '0.75rem'
           }}
         >
           F
         </div>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.45rem', fontWeight: 800, color: '#ffffff' }}>
+        <h1 style={{ fontSize: '1.35rem', fontWeight: 700, letterSpacing: '-0.01em', color: '#ffffff' }}>
           Welcome to FinOS
         </h1>
-        <p style={{ fontSize: '0.8rem', color: '#a1a1aa', marginTop: '0.25rem' }}>
+        <p style={{ fontSize: '0.8rem', color: 'rgba(255, 255, 255, 0.84)', marginTop: '0.25rem', lineHeight: 1.4 }}>
           One unified account for Personal, Savings, Investments, Family &amp; Business.
         </p>
       </div>

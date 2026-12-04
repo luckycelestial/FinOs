@@ -366,14 +366,14 @@ export default function AmountPage({
         </button>
         <div
           className="oled-mini-avatar"
-          style={{ background: merchant.avatarBg || 'var(--persona-accent, #7c3aed)' }}
+          style={{ background: merchant.avatarBg || '#00b9f1' }}
         >
           {merchant.initial || merchant.name?.charAt(0) || 'M'}
         </div>
         <div className="oled-header-text">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
             <span className="oled-header-title">{merchant.name}</span>
-            <ShieldCheck size={14} style={{ color: '#22c55e', flexShrink: 0 }} />
+            <ShieldCheck size={14} style={{ color: '#00b976', flexShrink: 0 }} />
           </div>
           <span className="oled-header-sub">
             {merchant.upiId}
@@ -426,7 +426,7 @@ export default function AmountPage({
           )}
 
           <div className="oled-note-box">
-            <MessageSquare size={15} style={{ color: '#71717a', flexShrink: 0 }} />
+            <MessageSquare size={15} style={{ color: 'var(--finos-text-muted)', flexShrink: 0 }} />
             <input
               type="text"
               placeholder="Add a note"
@@ -445,24 +445,28 @@ export default function AmountPage({
           <div className="oled-preflight-card">
             <div className="finos-row-between">
               <span className="oled-preflight-title">
-                <Sparkles size={13} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+                <Sparkles size={13} style={{ color: '#00b9f1' }} />
                 <span>Payment Check</span>
               </span>
               {assessment?.summary && (
-                <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>
+                <span style={{ fontSize: '0.7rem', color: 'var(--finos-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
                   After: ₹{formatINR(fromPaise(assessment.summary.postPaymentBalancePaise))}
                 </span>
               )}
             </div>
 
             {assessLoading && visibleChecks.length === 0 ? (
-              <span style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>Checking balance &amp; limits...</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--finos-text-muted)' }}>Checking balance &amp; limits...</span>
             ) : (
               visibleChecks.map((chk) => {
                 const isBlocking = chk.level === 'blocking';
                 const isWarning = chk.level === 'warning';
-                const border = isBlocking ? '#ef4444' : isWarning ? '#f59e0b' : '#22c55e';
-                const textColor = isBlocking ? '#fca5a5' : isWarning ? '#fde68a' : '#86efac';
+                const border = isBlocking ? '#ec184a' : isWarning ? '#f59e0b' : '#00b976';
+                const textColor = isBlocking
+                  ? 'var(--surface-danger-text)'
+                  : isWarning
+                    ? 'var(--surface-warn-text)'
+                    : 'var(--surface-success-text)';
 
                 return (
                   <div
@@ -472,14 +476,14 @@ export default function AmountPage({
                   >
                     <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'flex-start' }}>
                       {isBlocking ? (
-                        <AlertCircle size={14} style={{ color: '#ef4444', marginTop: 2, flexShrink: 0 }} />
+                        <AlertCircle size={14} style={{ color: '#ec184a', marginTop: 2, flexShrink: 0 }} />
                       ) : isWarning ? (
                         <AlertTriangle size={14} style={{ color: '#f59e0b', marginTop: 2, flexShrink: 0 }} />
                       ) : (
-                        <Check size={14} style={{ color: '#22c55e', marginTop: 2, flexShrink: 0 }} />
+                        <Check size={14} style={{ color: '#00b976', marginTop: 2, flexShrink: 0 }} />
                       )}
                       <div>
-                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#ffffff' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--finos-text)' }}>
                           {chk.title}
                         </div>
                         <div style={{ fontSize: '0.7rem', color: textColor, lineHeight: 1.35 }}>
@@ -535,10 +539,10 @@ export default function AmountPage({
         {pendingExternalTxn ? (
           <div className="oled-pay-dock">
             <div style={{ textAlign: 'center', marginBottom: '0.15rem' }}>
-              <strong style={{ display: 'block', fontSize: '0.86rem', color: '#ffffff' }}>
+              <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--finos-text)' }}>
                 {returnedFromUpiApp ? 'Returned from UPI App — Confirm Payment' : 'Confirm UPI App Payment'}
               </strong>
-              <span style={{ fontSize: '0.73rem', color: '#a1a1aa' }}>
+              <span style={{ fontSize: '0.73rem', color: 'var(--finos-text-muted)' }}>
                 Launched UPI app for ₹{formatINR(pendingExternalTxn.amount)} to {merchant.name}
               </span>
             </div>
@@ -547,7 +551,7 @@ export default function AmountPage({
               <button
                 type="button"
                 className="oled-primary-cta"
-                style={{ background: '#16a34a', fontSize: '0.8rem', padding: '0.72rem 0.6rem' }}
+                style={{ background: '#00b976', fontSize: '0.8rem', padding: '0.72rem 0.6rem' }}
                 onClick={async () => {
                   const txn = pendingExternalTxn;
                   setPendingExternalTxn(null);
@@ -561,7 +565,7 @@ export default function AmountPage({
               <button
                 type="button"
                 className="oled-secondary-cta"
-                style={{ fontSize: '0.8rem', padding: '0.72rem 0.6rem', color: '#fca5a5' }}
+                style={{ fontSize: '0.8rem', padding: '0.72rem 0.6rem', color: '#ec184a' }}
                 onClick={async () => {
                   const txn = pendingExternalTxn;
                   setPendingExternalTxn(null);
@@ -581,10 +585,10 @@ export default function AmountPage({
                 display: 'grid',
                 gridTemplateColumns: '1fr 1fr',
                 gap: '0.35rem',
-                background: '#08080a',
+                background: 'var(--finos-card-inset)',
                 padding: '0.24rem',
                 borderRadius: '10px',
-                border: '1px solid #222227'
+                border: '1px solid var(--finos-border)'
               }}
             >
               <button
@@ -599,8 +603,8 @@ export default function AmountPage({
                   borderRadius: '8px',
                   fontSize: '0.73rem',
                   fontWeight: 600,
-                  background: paymentRail === 'real_upi' ? 'var(--persona-accent, #7c3aed)' : 'transparent',
-                  color: paymentRail === 'real_upi' ? '#ffffff' : '#a1a1aa'
+                  background: paymentRail === 'real_upi' ? '#00b9f1' : 'transparent',
+                  color: paymentRail === 'real_upi' ? '#ffffff' : 'var(--finos-text-muted)'
                 }}
               >
                 UPI App (Real)
@@ -617,8 +621,8 @@ export default function AmountPage({
                   borderRadius: '8px',
                   fontSize: '0.73rem',
                   fontWeight: 600,
-                  background: paymentRail === 'demo_pin' ? '#27272d' : 'transparent',
-                  color: paymentRail === 'demo_pin' ? '#ffffff' : '#a1a1aa'
+                  background: paymentRail === 'demo_pin' ? '#002e6e' : 'transparent',
+                  color: paymentRail === 'demo_pin' ? '#ffffff' : 'var(--finos-text-muted)'
                 }}
               >
                 Demo PIN (1234)
@@ -668,7 +672,7 @@ export default function AmountPage({
                 </>
               )}
             </div>
-            <Check size={16} style={{ color: '#22c55e', flexShrink: 0 }} />
+            <Check size={16} style={{ color: '#00b976', flexShrink: 0 }} />
           </div>
 
           {isBlockedByApproval && (!matchedApproval || matchedApproval.status !== 'approved') ? (

@@ -130,8 +130,8 @@ export default function SpaceInsightsAndHistory({
       {/* Space-Specific Insights + Link to Total Insights */}
       <section className="finos-module-card" style={{ padding: '0.85rem 0.9rem' }}>
         <div className="finos-row-between" style={{ marginBottom: '0.5rem' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', fontWeight: 700, color: '#ffffff' }}>
-            <Sparkles size={14} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 700, color: 'var(--finos-text)' }}>
+            <Sparkles size={14} style={{ color: '#00b9f1' }} />
             <span>{spaceLabel} Insights</span>
           </span>
           {onOpenTotalInsights && (
@@ -143,8 +143,8 @@ export default function SpaceInsightsAndHistory({
         {insights.map((ins, i) => (
           <div key={i}>
             <div className="finos-row-between" style={{ marginBottom: '0.2rem' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: '#e4e4e7' }}>{ins.title}</span>
-              <strong style={{ fontSize: '0.78rem', color: 'var(--persona-accent, #a78bfa)' }}>{ins.metric}</strong>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--finos-text)' }}>{ins.title}</span>
+              <strong style={{ fontSize: '0.8rem', color: '#00b9f1', fontVariantNumeric: 'tabular-nums' }}>{ins.metric}</strong>
             </div>
             <p className="finos-item-meta" style={{ lineHeight: 1.4 }}>{ins.message}</p>
           </div>
@@ -154,8 +154,8 @@ export default function SpaceInsightsAndHistory({
       {/* Space History + Inline Total History Toggle */}
       <section>
         <div className="finos-row-between" style={{ marginBottom: '0.5rem' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 700, color: '#ffffff' }}>
-            <History size={14} style={{ color: '#a1a1aa' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.86rem', fontWeight: 700, color: 'var(--finos-text)' }}>
+            <History size={14} style={{ color: '#00b9f1' }} />
             <span>Activity</span>
           </span>
 
@@ -163,8 +163,8 @@ export default function SpaceInsightsAndHistory({
             <div
               style={{
                 display: 'inline-flex',
-                background: '#141416',
-                border: '1px solid #242429',
+                background: 'var(--finos-card)',
+                border: '1px solid var(--finos-border)',
                 borderRadius: '8px',
                 padding: '2px'
               }}
@@ -173,12 +173,12 @@ export default function SpaceInsightsAndHistory({
                 type="button"
                 onClick={() => setHistoryScope('space')}
                 style={{
-                  padding: '0.2rem 0.5rem',
+                  padding: '0.22rem 0.55rem',
                   borderRadius: '6px',
-                  fontSize: '0.68rem',
+                  fontSize: '0.7rem',
                   fontWeight: 600,
-                  background: historyScope === 'space' ? 'var(--persona-accent, #7c3aed)' : 'transparent',
-                  color: historyScope === 'space' ? '#ffffff' : '#a1a1aa'
+                  background: historyScope === 'space' ? '#00b9f1' : 'transparent',
+                  color: historyScope === 'space' ? '#ffffff' : 'var(--finos-text-muted)'
                 }}
               >
                 {spaceLabel}
@@ -187,12 +187,12 @@ export default function SpaceInsightsAndHistory({
                 type="button"
                 onClick={() => setHistoryScope('total')}
                 style={{
-                  padding: '0.2rem 0.5rem',
+                  padding: '0.22rem 0.55rem',
                   borderRadius: '6px',
-                  fontSize: '0.68rem',
+                  fontSize: '0.7rem',
                   fontWeight: 600,
-                  background: historyScope === 'total' ? 'var(--persona-accent, #7c3aed)' : 'transparent',
-                  color: historyScope === 'total' ? '#ffffff' : '#a1a1aa'
+                  background: historyScope === 'total' ? '#00b9f1' : 'transparent',
+                  color: historyScope === 'total' ? '#ffffff' : 'var(--finos-text-muted)'
                 }}
               >
                 Total History
@@ -225,7 +225,7 @@ export default function SpaceInsightsAndHistory({
                 >
                   <div
                     className="finos-txn-avatar"
-                    style={{ background: txn.merchant?.avatarBg || 'var(--persona-accent, #6d28d9)' }}
+                    style={{ background: txn.merchant?.avatarBg || '#002e6e' }}
                   >
                     {txn.merchant?.initial || txn.merchant?.name?.charAt(0) || 'M'}
                   </div>
@@ -240,9 +240,9 @@ export default function SpaceInsightsAndHistory({
                     {isCredit ? '+' : '-'}₹{formatINR(txn.amount)}
                   </div>
                   {isCredit ? (
-                    <ArrowDownLeft size={14} style={{ color: '#34d399', flexShrink: 0 }} />
+                    <ArrowDownLeft size={14} style={{ color: '#00b976', flexShrink: 0 }} />
                   ) : (
-                    <ArrowUpRight size={14} style={{ color: '#a1a1aa', flexShrink: 0 }} />
+                    <ArrowUpRight size={14} style={{ color: 'var(--finos-text-muted)', flexShrink: 0 }} />
                   )}
                 </button>
               );

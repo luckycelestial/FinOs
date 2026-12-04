@@ -39,13 +39,13 @@ export default function PaymentSuccess({
     // Play audio chime on mount
     soundFx.playSuccessChime();
 
-    // Trigger celebratory confetti burst
+    // Trigger celebratory dual-blue + emerald confetti burst
     try {
       confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#10b981', '#34d399', '#6ee7b7', '#3b82f6', '#f59e0b']
+        particleCount: 85,
+        spread: 74,
+        origin: { y: 0.55 },
+        colors: ['#00b9f1', '#002e6e', '#ec184a', '#00b976', '#ffffff']
       });
     } catch (e) {
       // Confetti fallback
@@ -91,7 +91,7 @@ export default function PaymentSuccess({
             <Receipt size={14} />
             <span>Transaction Details</span>
           </span>
-          <span style={{ color: '#22c55e', fontSize: '0.7rem', fontWeight: 700 }}>
+          <span style={{ color: 'var(--surface-success-text)', fontSize: '0.7rem', fontWeight: 700 }}>
             Simulated · Completed
           </span>
         </div>
@@ -158,10 +158,10 @@ export default function PaymentSuccess({
         <div className="oled-receipt-card" style={{ gap: '0.65rem' }}>
           <div className="oled-receipt-head">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Users size={14} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+              <Users size={14} style={{ color: '#00b9f1' }} />
               <span>Split This Expense</span>
             </span>
-            <strong style={{ color: '#4ade80', fontSize: '0.82rem' }}>
+            <strong style={{ color: 'var(--surface-success-text)', fontSize: '0.82rem', fontVariantNumeric: 'tabular-nums' }}>
               ₹{formatINR(Math.round((Number(transaction.amount || 0) / splitCount) * 100) / 100)} / person
             </strong>
           </div>
@@ -173,9 +173,9 @@ export default function PaymentSuccess({
                 type="button"
                 className="oled-amount-chip"
                 style={{
-                  background: splitCount === n ? 'var(--persona-accent, #7c3aed)' : '#0c0c0e',
-                  borderColor: splitCount === n ? 'var(--persona-accent, #7c3aed)' : '#27272d',
-                  color: splitCount === n ? '#ffffff' : '#a1a1aa'
+                  background: splitCount === n ? '#00b9f1' : 'var(--finos-card-inset)',
+                  borderColor: splitCount === n ? '#00b9f1' : 'var(--finos-border-strong)',
+                  color: splitCount === n ? '#ffffff' : 'var(--finos-text-muted)'
                 }}
                 onClick={() => {
                   soundFx.playKeypadClick();

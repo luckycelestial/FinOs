@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Sparkles,
   ArrowUpRight,
@@ -7,10 +7,8 @@ import {
   Bot,
   ArrowRight,
   Wallet,
-  Users,
-  Briefcase,
-  TrendingUp,
-  PiggyBank
+  Plus,
+  ScanLine
 } from 'lucide-react';
 import { formatINR } from '../utils/mockData';
 import { formatTxnDateTime, PAYMENT_SOURCE_META, STATUS_META } from '../utils/transactionModel';
@@ -30,6 +28,13 @@ function orderByIds(items, orderedIds, keyName = 'id') {
   });
 }
 
+const SERVICE_TILE_PALETTES = [
+  { bg: '#e5f8fe', color: '#009fd1' },
+  { bg: '#e7f9f2', color: '#008755' },
+  { bg: '#fff4e5', color: '#d97706' },
+  { bg: '#eef2ff', color: '#002e6e' }
+];
+
 export default function PersonaDashboard({
   personaConfig,
   activeProfileId,
@@ -47,6 +52,8 @@ export default function PersonaDashboard({
   enabledSpaces = { personal: true, family: true, business: true, investments: true },
   onQuickAction,
   onStartScan,
+  onSelectMerchant,
+  onOpenReceive,
   onOpenInsights,
   onOpenSpace,
   onTriggerPayment,
@@ -59,7 +66,8 @@ export default function PersonaDashboard({
   onOpenAssistant,
   onTogglePin
 }) {
-  const recentTxns = transactions.slice(0, 3);
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const recentTxns = transactions.slice(0, 4);
   const studentMeta =
     personaConfig.id === 'student' ? STUDENT_DEMO_PROFILES[activeProfileId] : null;
 
@@ -80,14 +88,36 @@ export default function PersonaDashboard({
       ? dashboard.insights
       : personaConfig.insights;
 
-  const primaryInsight = liveInsights[0];
-  const tickerInsights = liveInsights.slice(0, 2);
   const topModule = orderedModules[0];
   const heroEyebrow = studentMeta ? studentMeta.eyebrow : personaConfig.heroCard.eyebrow;
   const heroSecondary = studentMeta ? studentMeta.secondaryPill : personaConfig.heroCard.secondaryPill;
-  const tileAccents = ['#38bdf8', '#fb7185', '#fb923c', '#a78bfa'];
+
+  const carouselSlides = [
+    ...liveInsights.slice(0, 2).map((ins, i) => ({
+      id: ins.id || `ins_${i}`,
+      badge: i === 0 ? 'LIVE INSIGHT' : 'FORECAST',
+      badgeAlt: i > 0,
+      title: ins.title || 'Smart Context Signal',
+      desc: ins.message,
+      action: onOpenInsights
+    })),
+    {
+      id: 'ai_helper_slide',
+      badge: 'FINOS AI',
+      badgeAlt: true,
+      title: 'Check affordability before paying',
+      desc: 'Ask the deterministic FinOS Assistant about cash flow, bills, or savings goals.',
+      action: onOpenAssistant
+    }
+  ];
+
+  const safeSlideIdx = bannerIndex % carouselSlides.length;
+  const activeSlide = carouselSlides[safeSlideIdx];
+
+  const frequentContacts = (personaConfig.merchants || []).slice(0, 6);
 
   const handleShortcutModule = (modId) => {
+    if (typeof document === 'undefined') return;
     const el = document.getElementById(`finos-module-${modId}`);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -96,7 +126,11 @@ export default function PersonaDashboard({
 
   if (activeTab === 'insights') {
     return (
-      <div key={`${activeProfileId}-insights`} className="finos-dashboard-scroll finos-home-pad" style={{ paddingTop: '0.5rem' }}>
+      <div
+        key={`${activeProfileId}-insights`}
+        className="finos-dashboard-scroll finos-home-pad"
+        style={{ paddingTop: '0.85rem' }}
+      >
         <div className="finos-section-title-row">
           <h2 className="finos-section-title">
             Total Insights &amp; Forecast
@@ -139,14 +173,14 @@ export default function PersonaDashboard({
 
         <div className="finos-sub-list">
           {liveInsights.map((ins) => (
-            <div key={ins.id} className="finos-module-card" style={{ padding: '0.85rem 0.95rem' }}>
+            <div key={ins.id} className="finos-module-card" style={{ padding: '0.9rem 1rem' }}>
               <div className="finos-row-between" style={{ marginBottom: '0.3rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <Sparkles size={15} style={{ color: personaConfig.theme.accent }} />
+                  <Sparkles size={15} style={{ color: '#00b9f1' }} />
                   <span className="finos-item-title">{ins.title}</span>
                 </div>
                 {ins.metric && (
-                  <span className="finos-item-amount" style={{ color: personaConfig.theme.accent, fontSize: '0.8rem' }}>
+                  <span className="finos-item-amount" style={{ color: '#00b9f1', fontSize: '0.82rem' }}>
                     {ins.metric}
                   </span>
                 )}
@@ -181,116 +215,236 @@ export default function PersonaDashboard({
 
   return (
     <div key={`${activeProfileId}-home`} className="finos-dashboard-scroll">
-      {/* Student Demo Profile Selector */}
-      {personaConfig.id === 'student' && (
-        <div className="finos-home-pad">
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '0.4rem',
-              background: '#141416',
-              padding: '0.25rem',
-              borderRadius: '11px',
-              border: '1px solid var(--finos-border)'
-            }}
-          >
+      {/* Midnight Blue Top Hero Header Band */}
+      <div className="finos-paytm-hero-band">
+        {personaConfig.id === 'student' && (
+          <div className="finos-student-toggle-bar">
             {Object.values(STUDENT_DEMO_PROFILES).map((sp) => {
               const isSelected = activeProfileId === sp.profileId;
               return (
                 <button
                   key={sp.profileId}
                   type="button"
+                  className={`finos-student-toggle-btn ${isSelected ? 'active' : ''}`}
                   onClick={() => onSelectStudentProfile(sp.profileId)}
-                  style={{
-                    padding: '0.4rem 0.5rem',
-                    borderRadius: '8px',
-                    fontSize: '0.72rem',
-                    fontWeight: 600,
-                    color: isSelected ? '#ffffff' : 'var(--finos-text-muted)',
-                    background: isSelected ? personaConfig.theme.accent : 'transparent',
-                    transition: 'all 0.2s ease'
-                  }}
                 >
                   {sp.label}
                 </button>
               );
             })}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Consumer Fintech Hero Showcase */}
-      <div className="finos-oled-hero-banner">
-        <span className="finos-hero-eyebrow">{heroEyebrow}</span>
-        <div className="finos-hero-balance">₹{formatINR(balance)}</div>
-        <span className="finos-hero-label">{personaConfig.heroCard.balanceLabel}</span>
-        <button
-          type="button"
-          className="finos-hero-cta-btn"
-          onClick={onStartScan || (() => onQuickAction(orderedQuickActions[0]))}
-        >
-          Pay now
-        </button>
-        <span className="finos-hero-secondary">{heroSecondary}</span>
-      </div>
-
-      <div className="finos-home-pad">
-        {/* Money Transfers: 4 Vibrant Circle Icons Directly on #000000 Black */}
-        <section>
-          <div className="finos-upi-section-head">
-            <h2>Money Transfers</h2>
+        <div className="finos-hero-top-row">
+          <div>
+            <span className="finos-hero-eyebrow">{heroEyebrow}</span>
+            <div className="finos-hero-balance">₹{formatINR(balance)}</div>
+            <span className="finos-hero-label">{personaConfig.heroCard.balanceLabel}</span>
+          </div>
+          <div className="finos-hero-right-col">
             <button
               type="button"
-              className="finos-mini-cap-btn"
-              onClick={onOpenInspector}
-              title="Inspect live profile priorities"
+              className="finos-hero-cta-btn"
+              onClick={onStartScan || (() => onQuickAction(orderedQuickActions[0]))}
             >
-              <span>{topModule ? topModule.title : 'Priorities'}</span>
-              <ArrowRight size={12} />
+              <ScanLine size={15} />
+              <span>Pay now</span>
+            </button>
+            <span className="finos-hero-secondary">{heroSecondary}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Overlapping 4-Action Quick Transfer Card */}
+      <section className="finos-hero-actions-card" aria-label="Quick Money Transfers">
+        <div className="finos-upi-section-head" style={{ marginBottom: '0.65rem' }}>
+          <h2>Money Transfers</h2>
+          <button
+            type="button"
+            className="finos-view-all-link"
+            onClick={onOpenInspector}
+            title="Inspect live profile priorities"
+          >
+            <span>{topModule ? topModule.title : 'Priorities'}</span>
+            <ChevronRight size={14} />
+          </button>
+        </div>
+
+        <div className="finos-circle-actions-grid">
+          {orderedQuickActions.slice(0, 4).map((action, idx) => (
+            <button
+              key={action.id}
+              type="button"
+              className="finos-circle-action-item"
+              onClick={() => onQuickAction(action)}
+            >
+              <span className={`finos-circle-icon ${idx === 0 ? 'primary-cyan' : ''}`}>
+                <PersonaIcon name={action.icon} size={21} />
+                {action.badge && (
+                  <span className="finos-micro-badge">{action.badge}</span>
+                )}
+              </span>
+              <span className="finos-circle-label">{action.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div className="finos-home-pad">
+        {/* FinOS Wallet & UPI Lite Strip */}
+        <section className="finos-wallet-strip" aria-label="FinOS Wallet and UPI Lite">
+          <div className="finos-wallet-left">
+            <div className="finos-wallet-icon">
+              <Wallet size={18} />
+            </div>
+            <div>
+              <span className="finos-wallet-label">{personaConfig.profile.bankName}</span>
+              <span className="finos-wallet-bal">₹{formatINR(balance)}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="finos-wallet-add-btn"
+            onClick={onOpenReceive}
+          >
+            <Plus size={14} />
+            <span>Add Money</span>
+          </button>
+        </section>
+
+        {/* Horizontal Promo & Intelligence Banner Carousel */}
+        {activeSlide && (
+          <section className="finos-carousel-card" aria-label="FinOS Insights Highlights">
+            <button
+              type="button"
+              className={`finos-carousel-slide ${activeSlide.badgeAlt ? 'alt' : ''}`}
+              onClick={activeSlide.action}
+            >
+              <div style={{ minWidth: 0 }}>
+                <span className={`finos-carousel-tag ${activeSlide.badgeAlt ? 'cyan' : ''}`}>
+                  {activeSlide.badge}
+                </span>
+                <div className="finos-carousel-title">{activeSlide.title}</div>
+                <div className="finos-carousel-desc">{activeSlide.desc}</div>
+              </div>
+              <ArrowRight size={18} style={{ flexShrink: 0, opacity: 0.9 }} />
+            </button>
+
+            <div className="finos-carousel-dots" role="tablist" aria-label="Banner slides">
+              {carouselSlides.map((slide, idx) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  className={`finos-carousel-dot ${idx === safeSlideIdx ? 'active' : ''}`}
+                  onClick={() => setBannerIndex(idx)}
+                  aria-label={`Show highlight ${idx + 1}`}
+                  aria-selected={idx === safeSlideIdx}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Signature 4xN Service Grid Card */}
+        <section className="finos-service-card">
+          <div className="finos-upi-section-head">
+            <h2>Utilities &amp; Shortcuts</h2>
+            <button
+              type="button"
+              className="finos-view-all-link"
+              onClick={onOpenInsights}
+            >
+              <span>View All</span>
+              <ChevronRight size={14} />
             </button>
           </div>
 
-          <div className="finos-circle-actions-grid">
-            {orderedQuickActions.slice(0, 4).map((action, idx) => (
-              <button
-                key={action.id}
-                type="button"
-                className="finos-circle-action-item"
-                onClick={() => onQuickAction(action)}
-              >
-                <span className="finos-circle-icon">
-                  <PersonaIcon name={action.icon} size={22} />
-                  {idx === 0 && <span className="finos-circle-dot" />}
-                </span>
-                <span className="finos-circle-label">{action.label}</span>
-              </button>
-            ))}
+          <div className="finos-tile-actions-grid">
+            {orderedModules.slice(0, 4).map((mod, idx) => {
+              const palette = SERVICE_TILE_PALETTES[idx % SERVICE_TILE_PALETTES.length];
+              return (
+                <button
+                  key={mod.id}
+                  type="button"
+                  className="finos-tile-action-item"
+                  onClick={() => handleShortcutModule(mod.id)}
+                >
+                  <span
+                    className="finos-service-icon-box"
+                    style={{
+                      '--tile-bg': palette.bg,
+                      '--tile-color': palette.color
+                    }}
+                  >
+                    <PersonaIcon name={mod.icon} size={20} />
+                    {idx === 0 && <span className="finos-micro-badge">TOP</span>}
+                  </span>
+                  <span className="finos-circle-label">{mod.title}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        {/* Horizontal Insight Ticker Strip */}
-        {tickerInsights.length > 0 && (
-          <div className="finos-ticker-scroll">
-            {tickerInsights.map((ins, idx) => (
+        {/* Recent & Frequent Contacts / Billers Bubble Strip */}
+        {frequentContacts.length > 0 && (
+          <section className="finos-service-card">
+            <div className="finos-upi-section-head">
+              <h2>People &amp; Billers</h2>
               <button
-                key={ins.id || idx}
                 type="button"
-                className="finos-ticker-pill"
-                onClick={onOpenInsights}
+                className="finos-view-all-link"
+                onClick={onStartScan}
               >
-                <span className="finos-ticker-badge">
-                  <Sparkles size={13} />
-                </span>
-                <span className="finos-ticker-msg">
-                  {ins.message || primaryInsight?.message}
-                </span>
+                <span>Pay Any</span>
+                <ChevronRight size={14} />
               </button>
-            ))}
-          </div>
+            </div>
+
+            <div className="finos-bubbles-row">
+              {frequentContacts.map((merchant) => (
+                <button
+                  key={merchant.id}
+                  type="button"
+                  className="finos-bubble-item"
+                  onClick={() => (onSelectMerchant ? onSelectMerchant(merchant) : onStartScan())}
+                  title={`Pay ${merchant.name}`}
+                >
+                  <span
+                    className="finos-bubble-avatar-wrap"
+                    style={{ background: merchant.avatarBg || '#002e6e' }}
+                  >
+                    {merchant.initial || merchant.name?.charAt(0) || 'M'}
+                    <span className="finos-bubble-subbadge">₹</span>
+                  </span>
+                  <span className="finos-bubble-name">{merchant.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
-        {/* Adaptive Modules Below Fold (Clean OLED Cards without Loud AI Badges) */}
+        {/* AI Assistant & Forecast Strip */}
+        <div className="finos-more-strip-row">
+          <button
+            type="button"
+            className="finos-more-strip-info"
+            onClick={onOpenAssistant}
+          >
+            <span>Ask FinOS Assistant about balance &amp; goals</span>
+            <Bot size={16} style={{ color: '#00b9f1', flexShrink: 0 }} />
+          </button>
+          <button
+            type="button"
+            className="finos-more-strip-btn"
+            onClick={onOpenInsights}
+          >
+            <span>Forecast</span>
+            <ArrowRight size={13} />
+          </button>
+        </div>
+
+        {/* Adaptive Persona Modules */}
         <DynamicPersonaModules
           personaConfig={personaConfig}
           modules={orderedModules}
@@ -310,17 +464,18 @@ export default function PersonaDashboard({
           onCollectInvoice={onCollectInvoice}
         />
 
-        {/* Recent Activity */}
-        <div>
+        {/* Recent Activity Passbook Card */}
+        <section className="finos-service-card">
           <div className="finos-section-title-row">
             <h3 className="finos-section-title">Recent Activity</h3>
-            <button type="button" className="finos-text-link" onClick={onOpenActivity}>
-              View all <ChevronRight size={13} style={{ verticalAlign: 'middle' }} />
+            <button type="button" className="finos-view-all-link" onClick={onOpenActivity}>
+              <span>View all</span>
+              <ChevronRight size={14} />
             </button>
           </div>
 
           {recentTxns.length === 0 ? (
-            <div className="finos-module-card" style={{ textAlign: 'center', padding: '1rem' }}>
+            <div className="finos-sub-item" style={{ textAlign: 'center', padding: '1rem' }}>
               <p className="finos-item-meta">No transactions yet in this profile.</p>
             </div>
           ) : (
@@ -339,7 +494,7 @@ export default function PersonaDashboard({
                   >
                     <div
                       className="finos-txn-avatar"
-                      style={{ background: txn.merchant?.avatarBg || personaConfig.theme.heroGradient }}
+                      style={{ background: txn.merchant?.avatarBg || '#002e6e' }}
                     >
                       {txn.merchant?.initial || txn.merchant?.name?.charAt(0) || 'M'}
                     </div>
@@ -354,16 +509,16 @@ export default function PersonaDashboard({
                       {isCredit ? '+' : '-'}₹{formatINR(txn.amount)}
                     </div>
                     {isCredit ? (
-                      <ArrowDownLeft size={14} style={{ color: '#34d399', flexShrink: 0 }} />
+                      <ArrowDownLeft size={14} style={{ color: '#00b976', flexShrink: 0 }} />
                     ) : (
-                      <ArrowUpRight size={14} style={{ color: '#a1a1aa', flexShrink: 0 }} />
+                      <ArrowUpRight size={14} style={{ color: 'var(--finos-text-muted)', flexShrink: 0 }} />
                     )}
                   </button>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

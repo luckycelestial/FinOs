@@ -227,7 +227,7 @@ export function ProfilePage({
               </div>
               <div className="finos-threshold-wrap" style={{ textAlign: 'right' }}>
                 <label>Limit</label>
-                <strong style={{ fontSize: '0.85rem', color: '#f8fafc' }}>
+                <strong style={{ fontSize: '0.85rem', color: 'var(--finos-text)', fontVariantNumeric: 'tabular-nums' }}>
                   ₹{approvalThreshold}
                 </strong>
               </div>
@@ -449,7 +449,7 @@ export function ProfilePage({
                   <span className="finos-feat-kind">{isOn ? 'Shown' : 'Hidden'}</span>
                   <div>
                     <strong style={{ display: 'block' }}>{sp.label}</strong>
-                    <span style={{ fontSize: '0.67rem', color: '#71717a' }}>{sp.desc}</span>
+                    <span style={{ fontSize: '0.67rem', color: 'var(--finos-text-muted)' }}>{sp.desc}</span>
                   </div>
                 </div>
                 <span className="finos-feat-state">{isOn ? 'Enabled' : 'Enable'}</span>
@@ -497,7 +497,7 @@ export function ProfilePage({
       {/* Quick Persona Profiles */}
       <section className="finos-profile-card compact">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-          <strong style={{ fontSize: '0.78rem', color: '#ffffff' }}>Demo Persona Profiles</strong>
+          <strong style={{ fontSize: '0.78rem', color: 'var(--finos-text)' }}>Demo Persona Profiles</strong>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
             {[
               { slug: 'ramesh', label: 'Ramesh' },
