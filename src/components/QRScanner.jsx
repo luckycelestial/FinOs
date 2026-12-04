@@ -30,7 +30,7 @@ export default function QRScanner({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [customName, setCustomName] = useState('');
   const [customUpi, setCustomUpi] = useState('');
-  const [useCamera, setUseCamera] = useState(false);
+  const [useCamera, setUseCamera] = useState(true);
   const [cameraError, setCameraError] = useState(null);
   const [scanStatus, setScanStatus] = useState('');
   const videoRef = useRef(null);
@@ -38,6 +38,7 @@ export default function QRScanner({
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
   const scanLockRef = useRef(false);
+  const shouldStreamCamera = useCamera && activeTab === 'scan';
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -66,7 +67,7 @@ export default function QRScanner({
 
   // Camera start / stop + real-time QR frame decoding loop
   useEffect(() => {
-    if (!useCamera) {
+    if (!shouldStreamCamera) {
       stopCameraStream();
       scanLockRef.current = false;
       return undefined;
@@ -83,8 +84,14 @@ export default function QRScanner({
         ? new window.BarcodeDetector({ formats: ['qr_code'] })
         : null;
 
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera unavailable on this context — use Mock QR or Upload QR below.');
+      setUseCamera(false);
+      return undefined;
+    }
+
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: { ideal: 'environment' } } })
+      .getUserMedia({ video: { facingMode: { ideal: 'environment' } } })
       .then((stream) => {
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -148,7 +155,7 @@ export default function QRScanner({
       if (scanTimer) clearInterval(scanTimer);
       stopCameraStream();
     };
-  }, [useCamera, handleDecodedPayload, stopCameraStream]);
+  }, [shouldStreamCamera, handleDecodedPayload, stopCameraStream]);
 
   // Decode UPI QR from uploaded gallery screenshot / photo
   const handleImageUpload = (e) => {
@@ -317,25 +324,41 @@ export default function QRScanner({
             {cameraError || (useCamera ? scanStatus : 'Scan with phone camera, upload a QR image, or pay saved merchant')}
           </p>
 
-          {/* Camera & Gallery Upload Controls */}
+          {/* Always-visible Mock QR CTA + Gallery/Camera toggle controls */}
+          <div className="scanner-actions">
+            <button
+              id="use-demo-qr-btn"
+              type="button"
+              className="oled-primary-cta"
+              onClick={() => {
+                stopCameraStream();
+                if (onQuickDemo) onQuickDemo(featuredMerchant);
+                else handleScanPreset(featuredMerchant);
+              }}
+            >
+              <QrCode size={18} />
+              <span>Mock QR · Pay {featuredMerchant.name}</span>
+            </button>
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
             <button
               type="button"
               className="oled-secondary-cta"
-              style={{ padding: '0.62rem 0.7rem', fontSize: '0.78rem' }}
+              style={{ padding: '0.58rem 0.65rem', fontSize: '0.76rem' }}
               onClick={() => setUseCamera((prev) => !prev)}
             >
-              <Camera size={15} />
-              <span>{useCamera ? 'Stop Camera' : 'Scan with Camera'}</span>
+              <Camera size={14} />
+              <span>{useCamera ? 'Show Mock QR' : 'Open Camera'}</span>
             </button>
 
             <button
               type="button"
               className="oled-secondary-cta"
-              style={{ padding: '0.62rem 0.7rem', fontSize: '0.78rem' }}
+              style={{ padding: '0.58rem 0.65rem', fontSize: '0.76rem' }}
               onClick={() => fileInputRef.current?.click()}
             >
-              <ImagePlus size={15} />
+              <ImagePlus size={14} />
               <span>Upload QR Image</span>
             </button>
             <input
@@ -347,8 +370,8 @@ export default function QRScanner({
             />
           </div>
 
-          {/* Switch Active Merchant QR Carousel */}
-          {!useCamera && merchants.length > 1 && (
+          {/* Switch Active Merchant QR Carousel (always accessible to pick any Mock QR) */}
+          {merchants.length > 1 && (
             <div className="oled-qr-picker-strip">
               {merchants.map((m, idx) => (
                 <button
@@ -364,22 +387,6 @@ export default function QRScanner({
                   {m.name}
                 </button>
               ))}
-            </div>
-          )}
-
-          {!useCamera && (
-            <div className="scanner-actions">
-              <button
-                id="use-demo-qr-btn"
-                type="button"
-                className="oled-primary-cta"
-                onClick={() =>
-                  onQuickDemo ? onQuickDemo(featuredMerchant) : handleScanPreset(featuredMerchant)
-                }
-              >
-                <QrCode size={18} />
-                <span>Pay {featuredMerchant.name}</span>
-              </button>
             </div>
           )}
         </div>

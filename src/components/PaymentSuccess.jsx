@@ -59,17 +59,28 @@ export default function PaymentSuccess({
   return (
     <div className="success-page-container oled-flow-screen">
       <div className="oled-success-hero">
-        <div className="oled-success-check">
-          <Check size={30} strokeWidth={3} />
+        <div className="oled-paid-burst" aria-hidden="true">
+          <span className="oled-paid-ring ring-a" />
+          <span className="oled-paid-ring ring-b" />
+          <div className="oled-success-check">
+            <svg viewBox="0 0 52 52" className="oled-paid-svg">
+              <path
+                className="oled-paid-check-path"
+                fill="none"
+                d="M14 27.5l8 8 16.5-17"
+              />
+            </svg>
+          </div>
         </div>
-        <div className="oled-success-title">Payment Successful</div>
-        <div className="oled-success-amount">₹{formatINR(transaction.amount)}</div>
-        <div className="oled-success-payee">
+
+        <div className="oled-success-title oled-anim-fade-1">Paid</div>
+        <div className="oled-success-amount oled-anim-fade-2">₹{formatINR(transaction.amount)}</div>
+        <div className="oled-success-payee oled-anim-fade-2">
           Paid to <strong>{transaction.merchant.name}</strong>
         </div>
       </div>
 
-      <div className="oled-receipt-card">
+      <div className="oled-receipt-card oled-anim-slide-up">
         <div className="oled-receipt-head">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Receipt size={14} />

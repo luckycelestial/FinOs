@@ -13,7 +13,8 @@ import {
   X,
   ExternalLink,
   CheckCircle2,
-  XCircle
+  XCircle,
+  Delete
 } from 'lucide-react';
 import { DEMO_USER, formatINR } from '../utils/mockData';
 import { toPaise, fromPaise } from '../utils/money';
@@ -44,6 +45,9 @@ export default function AmountPage({
   );
   const [pendingExternalTxn, setPendingExternalTxn] = useState(null);
   const [launchingRealUpi, setLaunchingRealUpi] = useState(false);
+  const [returnedFromUpiApp, setReturnedFromUpiApp] = useState(false);
+  const [noteFocused, setNoteFocused] = useState(false);
+  const [showKeypad, setShowKeypad] = useState(() => !merchant?.boundApproval);
   const [assessment, setAssessment] = useState(null);
   const [assessLoading, setAssessLoading] = useState(false);
   const [dismissedIds, setDismissedIds] = useState({});
@@ -173,6 +177,73 @@ export default function AmountPage({
     setAmount(val);
     if (error) setError('');
   };
+
+  const handleCustomKeyPress = (key) => {
+    if (merchant?.boundApproval) return;
+    soundFx.playKeypadClick();
+    if (error) setError('');
+
+    setAmount((prev) => {
+      const curr = String(prev || '');
+      if (key === 'backspace') {
+        return curr.length <= 1 ? '' : curr.slice(0, -1);
+      }
+      if (key === 'clear') {
+        return '';
+      }
+      if (key === '.') {
+        if (curr.includes('.')) return curr;
+        return curr === '' ? '0.' : `${curr}.`;
+      }
+      // Digit 0-9
+      if (curr.includes('.')) {
+        const [, decimals] = curr.split('.');
+        if ((decimals || '').length >= 2) return curr;
+      }
+      if (curr === '0' && key !== '.') {
+        return key;
+      }
+      if (curr.replace('.', '').length >= 6) return curr;
+      return `${curr}${key}`;
+    });
+  };
+
+  // Detect return from external UPI app (`visibilitychange` / `focus`)
+  useEffect(() => {
+    if (!pendingExternalTxn || typeof window === 'undefined') return undefined;
+    const markReturned = () => {
+      if (document.visibilityState === 'visible' || document.hasFocus?.()) {
+        setReturnedFromUpiApp(true);
+      }
+    };
+    document.addEventListener('visibilitychange', markReturned);
+    window.addEventListener('focus', markReturned);
+    return () => {
+      document.removeEventListener('visibilitychange', markReturned);
+      window.removeEventListener('focus', markReturned);
+    };
+  }, [pendingExternalTxn]);
+
+  // Allow hardware keyboard digits while custom keypad is active
+  useEffect(() => {
+    if (noteFocused || merchant?.boundApproval || pendingExternalTxn || typeof window === 'undefined') {
+      return undefined;
+    }
+    const onKeyDown = (e) => {
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault();
+        handleCustomKeyPress(e.key);
+      } else if (e.key === '.') {
+        e.preventDefault();
+        handleCustomKeyPress('.');
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleCustomKeyPress('backspace');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [noteFocused, merchant?.boundApproval, pendingExternalTxn]);
 
   const handleQuickAdd = (inc) => {
     soundFx.playKeypadClick();
@@ -314,18 +385,21 @@ export default function AmountPage({
       <form onSubmit={handleSubmit} className="oled-amount-form">
         {/* Centered Amount Hero Directly on #000000 Black */}
         <div className="oled-amount-center">
-          <div className="oled-amount-entry-row">
+          <div
+            className="oled-amount-entry-row"
+            onClick={() => !merchant?.boundApproval && setShowKeypad(true)}
+          >
             <span className="oled-currency-sign">₹</span>
             <input
               ref={inputRef}
               type="text"
-              inputMode="decimal"
+              inputMode="none"
               placeholder="0"
               value={amount}
               onChange={handleAmountChange}
               className="oled-amount-input"
               autoComplete="off"
-              readOnly={Boolean(merchant?.boundApproval)}
+              readOnly
             />
           </div>
 
@@ -357,6 +431,8 @@ export default function AmountPage({
               type="text"
               placeholder="Add a note"
               value={note}
+              onFocus={() => setNoteFocused(true)}
+              onBlur={() => setNoteFocused(false)}
               onChange={(e) => setNote(e.target.value)}
               className="oled-note-input"
               maxLength={60}
@@ -429,12 +505,38 @@ export default function AmountPage({
           </div>
         )}
 
+        {/* Custom In-App Numeric Keyboard (Auto-shown on QR Scan / Mock QR) */}
+        {showKeypad && !noteFocused && !merchant?.boundApproval && !pendingExternalTxn && (
+          <div className="oled-amount-keypad" role="group" aria-label="Custom amount keypad">
+            {[
+              ['1', '2', '3'],
+              ['4', '5', '6'],
+              ['7', '8', '9'],
+              ['.', '0', 'backspace']
+            ].map((row, rIdx) => (
+              <div key={rIdx} className="keypad-row">
+                {row.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`oled-amt-key ${key === 'backspace' || key === '.' ? 'fn' : ''}`}
+                    onClick={() => handleCustomKeyPress(key)}
+                    aria-label={key === 'backspace' ? 'Delete digit' : `Key ${key}`}
+                  >
+                    {key === 'backspace' ? <Delete size={18} /> : key}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Bottom Docked Payment Mode + Debit Bank + Pay Button */}
         {pendingExternalTxn ? (
           <div className="oled-pay-dock">
             <div style={{ textAlign: 'center', marginBottom: '0.15rem' }}>
               <strong style={{ display: 'block', fontSize: '0.86rem', color: '#ffffff' }}>
-                Confirm UPI App Payment
+                {returnedFromUpiApp ? 'Returned from UPI App — Confirm Payment' : 'Confirm UPI App Payment'}
               </strong>
               <span style={{ fontSize: '0.73rem', color: '#a1a1aa' }}>
                 Launched UPI app for ₹{formatINR(pendingExternalTxn.amount)} to {merchant.name}
