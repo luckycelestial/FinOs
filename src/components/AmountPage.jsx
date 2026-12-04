@@ -326,10 +326,10 @@ export default function AmountPage({
         {(assessLoading || visibleChecks.length > 0) && (
           <div
             style={{
-              background: '#161b26',
-              border: '1px solid #262e40',
-              borderRadius: '14px',
-              padding: '0.75rem 0.85rem',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-default)',
+              borderRadius: '16px',
+              padding: '0.8rem 0.9rem',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.45rem'
@@ -338,35 +338,47 @@ export default function AmountPage({
             <div className="finos-row-between">
               <span
                 style={{
-                  fontSize: '0.74rem',
+                  fontSize: '0.76rem',
                   fontWeight: 700,
-                  color: '#f8fafc',
+                  color: 'var(--text-primary)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 5
                 }}
               >
-                <Sparkles size={13} style={{ color: 'var(--primary)' }} />
+                <Sparkles size={13} style={{ color: 'var(--brand-primary)' }} />
                 <span>Payment Preflight Intelligence</span>
               </span>
               {assessment?.summary && (
-                <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
                   After: ₹{formatINR(fromPaise(assessment.summary.postPaymentBalancePaise))}
                 </span>
               )}
             </div>
 
             {assessLoading && visibleChecks.length === 0 ? (
-              <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+              <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
                 Evaluating budget, commitments &amp; rules...
               </span>
             ) : (
               visibleChecks.map((chk) => {
                 const isBlocking = chk.level === 'blocking';
                 const isWarning = chk.level === 'warning';
-                const bg = isBlocking ? '#331418' : isWarning ? '#291e0b' : '#0d3326';
-                const border = isBlocking ? '#5c2128' : isWarning ? '#593e12' : '#165942';
-                const textColor = isBlocking ? '#fca5a5' : isWarning ? '#fde68a' : '#a7f3d0';
+                const bg = isBlocking
+                  ? 'var(--surface-danger-bg)'
+                  : isWarning
+                    ? 'var(--surface-warn-bg)'
+                    : 'var(--surface-success-bg)';
+                const border = isBlocking
+                  ? 'var(--surface-danger-border)'
+                  : isWarning
+                    ? 'var(--surface-warn-border)'
+                    : 'var(--surface-success-border)';
+                const textColor = isBlocking
+                  ? 'var(--surface-danger-text)'
+                  : isWarning
+                    ? 'var(--surface-warn-text)'
+                    : 'var(--surface-success-text)';
 
                 return (
                   <div
@@ -375,7 +387,7 @@ export default function AmountPage({
                       background: bg,
                       border: `1px solid ${border}`,
                       borderRadius: '10px',
-                      padding: '0.55rem 0.65rem',
+                      padding: '0.58rem 0.68rem',
                       display: 'flex',
                       alignItems: 'flex-start',
                       justifyContent: 'space-between',
@@ -384,17 +396,17 @@ export default function AmountPage({
                   >
                     <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'flex-start' }}>
                       {isBlocking ? (
-                        <AlertCircle size={14} style={{ color: '#f87171', marginTop: 2, flexShrink: 0 }} />
+                        <AlertCircle size={14} style={{ color: 'var(--brand-secondary)', marginTop: 2, flexShrink: 0 }} />
                       ) : isWarning ? (
-                        <AlertTriangle size={14} style={{ color: '#fbbf24', marginTop: 2, flexShrink: 0 }} />
+                        <AlertTriangle size={14} style={{ color: 'var(--semantic-warning)', marginTop: 2, flexShrink: 0 }} />
                       ) : (
-                        <Check size={14} style={{ color: '#34d399', marginTop: 2, flexShrink: 0 }} />
+                        <Check size={14} style={{ color: 'var(--semantic-success)', marginTop: 2, flexShrink: 0 }} />
                       )}
                       <div>
-                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#f8fafc' }}>
+                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                           {chk.title}
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: textColor, lineHeight: 1.35 }}>
+                        <div style={{ fontSize: '0.71rem', color: textColor, lineHeight: 1.35 }}>
                           {chk.message}
                         </div>
                       </div>
@@ -442,14 +454,14 @@ export default function AmountPage({
                 value={selectedBank.bankAccountId}
                 onChange={(e) => setSelectedBankId(e.target.value)}
                 style={{
-                  background: '#171d2b',
-                  color: '#f8fafc',
-                  border: '1px solid #2f384e',
-                  borderRadius: '6px',
-                  padding: '0.22rem 0.4rem',
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: '8px',
+                  padding: '0.26rem 0.48rem',
                   fontSize: '0.76rem',
                   fontWeight: 600,
-                  marginBottom: 2
+                  marginBottom: 3
                 }}
               >
                 {bankAccounts.map((b) => (

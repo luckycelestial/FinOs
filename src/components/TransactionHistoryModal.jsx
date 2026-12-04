@@ -257,7 +257,7 @@ export default function TransactionHistoryModal({
           <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             {/* Amount & Status Card */}
             <div className="finos-sub-item" style={{ textAlign: 'center', padding: '0.9rem' }}>
-              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#f8fafc' }}>
+              <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--finos-text)' }}>
                 {selectedTxn.merchant?.name || 'Counterparty'}
               </div>
               <div className="finos-item-meta" style={{ marginBottom: 6 }}>
@@ -267,8 +267,9 @@ export default function TransactionHistoryModal({
                 style={{
                   fontFamily: 'var(--font-display)',
                   fontSize: '1.65rem',
-                  fontWeight: 800,
-                  color: isCredit ? '#34d399' : isTransfer ? '#60a5fa' : '#f8fafc'
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                  color: isCredit ? 'var(--semantic-success)' : isTransfer ? 'var(--brand-primary)' : 'var(--finos-text)'
                 }}
               >
                 {isCredit ? '+' : ''}₹{formatINR(selectedTxn.amount)}
@@ -294,42 +295,42 @@ export default function TransactionHistoryModal({
             <div className="finos-sub-item" style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div className="finos-row-between">
                 <span className="finos-item-meta">Transaction ID</span>
-                <span className="mono-text" style={{ fontSize: '0.7rem', color: '#f8fafc' }}>{selectedTxn.txnId}</span>
+                <span className="mono-text" style={{ fontSize: '0.7rem', color: 'var(--finos-text)' }}>{selectedTxn.txnId}</span>
               </div>
               <div className="finos-row-between">
                 <span className="finos-item-meta">UTR Reference</span>
-                <span className="mono-text" style={{ fontSize: '0.7rem', color: '#f8fafc' }}>{selectedTxn.utr}</span>
+                <span className="mono-text" style={{ fontSize: '0.7rem', color: 'var(--finos-text)' }}>{selectedTxn.utr}</span>
               </div>
               <div className="finos-row-between">
                 <span className="finos-item-meta">Date &amp; Time</span>
-                <span className="finos-item-meta" style={{ color: '#f8fafc' }}>{formatTxnDateTime(selectedTxn.timestamp)}</span>
+                <span className="finos-item-meta" style={{ color: 'var(--finos-text)' }}>{formatTxnDateTime(selectedTxn.timestamp)}</span>
               </div>
               <div className="finos-row-between">
                 <span className="finos-item-meta">Bank Account</span>
-                <span className="finos-item-meta" style={{ color: '#f8fafc' }}>{selectedTxn.bankAccountLabel}</span>
+                <span className="finos-item-meta" style={{ color: 'var(--finos-text)' }}>{selectedTxn.bankAccountLabel}</span>
               </div>
               <div className="finos-row-between">
                 <span className="finos-item-meta">Payment Source</span>
-                <span className="finos-item-meta" style={{ color: '#f8fafc' }}>
+                <span className="finos-item-meta" style={{ color: 'var(--finos-text)' }}>
                   {sourceLabel} ({selectedTxn.paymentMethod || 'UPI'})
                 </span>
               </div>
               <div className="finos-row-between">
                 <span className="finos-item-meta">Category &amp; Entity</span>
-                <span className="finos-item-meta" style={{ color: '#f8fafc' }}>
+                <span className="finos-item-meta" style={{ color: 'var(--finos-text)' }}>
                   {selectedTxn.category} · {selectedTxn.entityId || 'personal'}
                 </span>
               </div>
               <div className="finos-row-between">
                 <span className="finos-item-meta">User Note</span>
-                <span className="finos-item-meta" style={{ color: '#cbd5e1' }}>
+                <span className="finos-item-meta" style={{ color: 'var(--finos-text-muted)' }}>
                   {selectedTxn.note || '—'}
                 </span>
               </div>
               {selectedTxn.originalTxnId && (
                 <div className="finos-row-between">
                   <span className="finos-item-meta">Original Txn Ref</span>
-                  <span className="mono-text" style={{ fontSize: '0.68rem', color: '#a78bfa' }}>
+                  <span className="mono-text" style={{ fontSize: '0.68rem', color: 'var(--brand-primary)' }}>
                     {selectedTxn.originalTxnId}
                   </span>
                 </div>
@@ -337,7 +338,7 @@ export default function TransactionHistoryModal({
               {selectedTxn.refundedByTxnId && (
                 <div className="finos-row-between">
                   <span className="finos-item-meta">Refund Txn Ref</span>
-                  <span className="mono-text" style={{ fontSize: '0.68rem', color: '#a78bfa' }}>
+                  <span className="mono-text" style={{ fontSize: '0.68rem', color: 'var(--brand-primary)' }}>
                     {selectedTxn.refundedByTxnId}
                   </span>
                 </div>
@@ -363,9 +364,9 @@ export default function TransactionHistoryModal({
                     onChange={(e) => setDraftCategory(e.target.value)}
                     style={{
                       flex: 1,
-                      background: '#171d2b',
-                      color: '#f8fafc',
-                      border: '1px solid #2f384e',
+                      background: 'var(--bg-card)',
+                      color: 'var(--finos-text)',
+                      border: '1px solid var(--finos-border-strong)',
                       borderRadius: '8px',
                       padding: '0.4rem',
                       fontSize: '0.74rem'
@@ -379,9 +380,9 @@ export default function TransactionHistoryModal({
                     value={draftEntity}
                     onChange={(e) => setDraftEntity(e.target.value)}
                     style={{
-                      background: '#171d2b',
-                      color: '#f8fafc',
-                      border: '1px solid #2f384e',
+                      background: 'var(--bg-card)',
+                      color: 'var(--finos-text)',
+                      border: '1px solid var(--finos-border-strong)',
                       borderRadius: '8px',
                       padding: '0.4rem',
                       fontSize: '0.74rem'
@@ -468,7 +469,7 @@ export default function TransactionHistoryModal({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 {(selectedTxn.statusHistory || []).map((entry, idx) => (
                   <div key={`${entry.status}-${idx}`} className="finos-row-between">
-                    <span className="finos-item-meta" style={{ color: '#cbd5e1' }}>
+                    <span className="finos-item-meta" style={{ color: 'var(--finos-text)' }}>
                       {String(entry.status).toUpperCase()} — {entry.reason || 'Recorded'}
                     </span>
                     <span className="finos-item-meta" style={{ fontSize: '0.64rem' }}>
@@ -544,7 +545,7 @@ export default function TransactionHistoryModal({
         >
           <div className="finos-sub-item" style={{ padding: '0.45rem 0.55rem' }}>
             <div className="finos-item-meta" style={{ fontSize: '0.62rem' }}>Income</div>
-            <div className="finos-item-amount" style={{ fontSize: '0.76rem', color: '#34d399' }}>
+            <div className="finos-item-amount" style={{ fontSize: '0.76rem', color: 'var(--semantic-success)' }}>
               +₹{formatINR(fromPaise(summary.totalIncomePaise))}
             </div>
           </div>
@@ -560,7 +561,7 @@ export default function TransactionHistoryModal({
               className="finos-item-amount"
               style={{
                 fontSize: '0.76rem',
-                color: summary.netCashFlowPaise >= 0 ? '#34d399' : '#f87171'
+                color: summary.netCashFlowPaise >= 0 ? 'var(--semantic-success)' : 'var(--brand-secondary)'
               }}
             >
               {summary.netCashFlowPaise >= 0 ? '+' : '-'}₹
@@ -574,7 +575,7 @@ export default function TransactionHistoryModal({
             display: 'flex',
             justifyContent: 'space-between',
             fontSize: '0.66rem',
-            color: '#94a3b8',
+            color: 'var(--finos-text-muted)',
             marginBottom: '0.6rem',
             padding: '0 2px'
           }}
@@ -593,13 +594,13 @@ export default function TransactionHistoryModal({
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
-              background: '#0b0f17',
-              border: '1px solid #262e40',
+              background: 'var(--bg-input)',
+              border: '1px solid var(--finos-border)',
               borderRadius: '10px',
               padding: '0 0.65rem'
             }}
           >
-            <Search size={14} style={{ color: '#64748b' }} />
+            <Search size={14} style={{ color: 'var(--finos-text-muted)' }} />
             <input
               type="text"
               placeholder="Search merchant, ID, UTR or note..."
@@ -610,7 +611,7 @@ export default function TransactionHistoryModal({
                 background: 'transparent',
                 border: 'none',
                 outline: 'none',
-                color: '#f8fafc',
+                color: 'var(--finos-text)',
                 fontSize: '0.76rem',
                 padding: '0.48rem 0'
               }}
@@ -642,7 +643,7 @@ export default function TransactionHistoryModal({
               aria-label="Filter by status"
               value={filters.status}
               onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
             >
               <option value="all">All Statuses</option>
               <option value="successful">Successful</option>
@@ -657,7 +658,7 @@ export default function TransactionHistoryModal({
               aria-label="Filter by type"
               value={filters.type}
               onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
             >
               <option value="all">All Types</option>
               <option value="debit">Debit</option>
@@ -669,7 +670,7 @@ export default function TransactionHistoryModal({
               aria-label="Filter by payment source"
               value={filters.paymentSource}
               onChange={(e) => setFilters((f) => ({ ...f, paymentSource: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
             >
               <option value="all">All Payment Apps</option>
               <option value="finos">FinOS</option>
@@ -683,7 +684,7 @@ export default function TransactionHistoryModal({
               aria-label="Filter by bank account"
               value={filters.bankAccountId}
               onChange={(e) => setFilters((f) => ({ ...f, bankAccountId: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
             >
               <option value="all">All Bank Accounts</option>
               {facets.bankAccounts.map((b) => (
@@ -697,7 +698,7 @@ export default function TransactionHistoryModal({
               aria-label="Filter by category"
               value={filters.category}
               onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
             >
               <option value="all">All Categories</option>
               {facets.categories.map((cat) => (
@@ -709,7 +710,7 @@ export default function TransactionHistoryModal({
               aria-label="Sort transactions"
               value={filters.sortBy}
               onChange={(e) => setFilters((f) => ({ ...f, sortBy: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.36rem', fontSize: '0.72rem' }}
             >
               <option value="newest">Sort: Newest First</option>
               <option value="oldest">Sort: Oldest First</option>
@@ -722,14 +723,14 @@ export default function TransactionHistoryModal({
               aria-label="Date from"
               value={filters.dateFrom}
               onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.32rem', fontSize: '0.7rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.32rem', fontSize: '0.7rem' }}
             />
             <input
               type="date"
               aria-label="Date to"
               value={filters.dateTo}
               onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.32rem', fontSize: '0.7rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.32rem', fontSize: '0.7rem' }}
             />
 
             <input
@@ -737,14 +738,14 @@ export default function TransactionHistoryModal({
               placeholder="Min ₹"
               value={filters.minAmount}
               onChange={(e) => setFilters((f) => ({ ...f, minAmount: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.32rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.32rem', fontSize: '0.72rem' }}
             />
             <input
               type="number"
               placeholder="Max ₹"
               value={filters.maxAmount}
               onChange={(e) => setFilters((f) => ({ ...f, maxAmount: e.target.value }))}
-              style={{ background: '#171d2b', color: '#f8fafc', border: '1px solid #2f384e', borderRadius: '7px', padding: '0.32rem', fontSize: '0.72rem' }}
+              style={{ background: 'var(--bg-card)', color: 'var(--finos-text)', border: '1px solid var(--finos-border-strong)', borderRadius: '7px', padding: '0.32rem', fontSize: '0.72rem' }}
             />
 
             {activeFilterCount > 0 && (
@@ -802,9 +803,9 @@ export default function TransactionHistoryModal({
                           className="history-item-icon"
                           style={
                             isCredit
-                              ? { background: '#0d3326', color: '#34d399' }
+                              ? { background: 'var(--surface-success-bg)', color: 'var(--surface-success-text)' }
                               : isTransfer
-                                ? { background: '#172542', color: '#60a5fa' }
+                                ? { background: 'var(--surface-info-bg)', color: 'var(--surface-info-text)' }
                                 : undefined
                           }
                         >
@@ -822,7 +823,7 @@ export default function TransactionHistoryModal({
                             <span
                               className="item-amount-debit"
                               style={{
-                                color: isCredit ? '#34d399' : isTransfer ? '#60a5fa' : '#f8fafc'
+                                color: isCredit ? 'var(--semantic-success)' : isTransfer ? 'var(--brand-primary)' : 'var(--finos-text)'
                               }}
                             >
                               {isCredit ? '+' : ''}₹{formatINR(item.amount)}

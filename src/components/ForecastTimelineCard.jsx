@@ -38,7 +38,7 @@ function BalanceChart({ series, accentColor }) {
         y1={zeroY}
         x2={width - padX}
         y2={zeroY}
-        stroke="#2f384e"
+        stroke="var(--finos-border-strong)"
         strokeDasharray="3 3"
         strokeWidth="1"
       />
@@ -177,7 +177,7 @@ export default function ForecastTimelineCard({
                 className="finos-item-amount"
                 style={{
                   fontSize: '0.76rem',
-                  color: (projections?.days7 ?? 0) < 0 ? '#f87171' : '#f8fafc'
+                  color: (projections?.days7 ?? 0) < 0 ? 'var(--brand-secondary)' : 'var(--finos-text)'
                 }}
               >
                 ₹{formatINR(fromPaise(projections?.days7 ?? 0))}
@@ -189,7 +189,7 @@ export default function ForecastTimelineCard({
                 className="finos-item-amount"
                 style={{
                   fontSize: '0.76rem',
-                  color: (projections?.days30 ?? 0) < 0 ? '#f87171' : '#f8fafc'
+                  color: (projections?.days30 ?? 0) < 0 ? 'var(--brand-secondary)' : 'var(--finos-text)'
                 }}
               >
                 ₹{formatINR(fromPaise(projections?.days30 ?? 0))}
@@ -201,7 +201,7 @@ export default function ForecastTimelineCard({
                 className="finos-item-amount"
                 style={{
                   fontSize: '0.76rem',
-                  color: (projections?.days90 ?? 0) < 0 ? '#f87171' : '#f8fafc'
+                  color: (projections?.days90 ?? 0) < 0 ? 'var(--brand-secondary)' : 'var(--finos-text)'
                 }}
               >
                 ₹{formatINR(fromPaise(projections?.days90 ?? 0))}
@@ -221,7 +221,7 @@ export default function ForecastTimelineCard({
             </div>
             <BalanceChart
               series={chartSeries}
-              accentColor={activeData?.firstShortageDate ? '#f59e0b' : personaConfig.theme.accent}
+              accentColor={activeData?.firstShortageDate ? '#f59e0b' : '#00b9f1'}
             />
           </div>
 
@@ -229,29 +229,29 @@ export default function ForecastTimelineCard({
           {activeData?.firstShortageDate ? (
             <div
               className="finos-sub-item"
-              style={{ background: '#331418', borderColor: '#5c2128' }}
+              style={{ background: 'var(--surface-danger-bg)', borderColor: 'var(--surface-danger-border)' }}
             >
               <div className="finos-row-between">
-                <span className="finos-item-title" style={{ color: '#f87171', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span className="finos-item-title" style={{ color: 'var(--surface-danger-text)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <AlertTriangle size={14} />
                   Predicted Shortage: {activeData.firstShortageDate}
                 </span>
-                <span className="finos-item-amount" style={{ color: '#f87171' }}>
+                <span className="finos-item-amount" style={{ color: 'var(--surface-danger-text)' }}>
                   -₹{formatINR(fromPaise(activeData.shortageAmountPaise))}
                 </span>
               </div>
               {forecast?.suggestedActions?.[0] && (
-                <div className="finos-item-meta" style={{ color: '#fecaca', marginTop: 4 }}>
+                <div className="finos-item-meta" style={{ color: 'var(--surface-danger-text)', marginTop: 4 }}>
                   Suggested: {forecast.suggestedActions[0].label}
                 </div>
               )}
             </div>
           ) : (
-            <div className="finos-sub-item finos-row-between" style={{ background: '#0d3326', borderColor: '#165942' }}>
-              <span className="finos-item-meta" style={{ color: '#34d399', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <div className="finos-sub-item finos-row-between" style={{ background: 'var(--surface-success-bg)', borderColor: 'var(--surface-success-border)' }}>
+              <span className="finos-item-meta" style={{ color: 'var(--surface-success-text)', display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
                 <TrendingUp size={14} />
                 {forecast?.scenarioResult?.shortageResolved
-                  ? 'Scenario resolves predicted cash shortage!'
+                  ? 'Scenario resolves predicted cash shortage.'
                   : 'No negative balance projected in horizon.'}
               </span>
             </div>
@@ -307,7 +307,7 @@ export default function ForecastTimelineCard({
                     className="finos-item-amount"
                     style={{
                       fontSize: '0.78rem',
-                      color: item.direction === 'inflow' ? '#34d399' : '#f8fafc',
+                      color: item.direction === 'inflow' ? 'var(--surface-success-text)' : 'var(--finos-text)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 3

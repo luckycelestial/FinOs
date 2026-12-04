@@ -34,13 +34,13 @@ export default function PaymentSuccess({
     // Play audio chime on mount
     soundFx.playSuccessChime();
 
-    // Trigger celebratory confetti burst
+    // Trigger celebratory dual-blue + emerald confetti burst
     try {
       confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#10b981', '#34d399', '#6ee7b7', '#3b82f6', '#f59e0b']
+        particleCount: 85,
+        spread: 74,
+        origin: { y: 0.55 },
+        colors: ['#00b9f1', '#002e6e', '#ec184a', '#00b976', '#ffffff']
       });
     } catch (e) {
       // Confetti fallback
@@ -68,48 +68,47 @@ export default function PaymentSuccess({
       </div>
 
       <div className="success-card-main">
-        {/* Animated Checkmark Circle */}
-        <div className="success-icon-wrapper">
-          <div className="success-pulse-ring ring-1"></div>
-          <div className="success-pulse-ring ring-2"></div>
-          <div className="success-circle">
-            <svg viewBox="0 0 52 52" className="checkmark-svg">
-              <circle 
-                className="checkmark-circle" 
-                cx="26" 
-                cy="26" 
-                r="23" 
-                fill="none" 
-              />
-              <path 
-                className="checkmark-check" 
-                fill="none" 
-                d="M14.1 27.2l7.1 7.2 16.7-16.8" 
-              />
-            </svg>
+        {/* Dual-Blue Hero Confirmation Band */}
+        <div className="success-hero-band">
+          <div className="success-icon-wrapper">
+            <div className="success-pulse-ring ring-1"></div>
+            <div className="success-pulse-ring ring-2"></div>
+            <div className="success-circle">
+              <svg viewBox="0 0 52 52" className="checkmark-svg">
+                <circle
+                  className="checkmark-circle"
+                  cx="26"
+                  cy="26"
+                  r="23"
+                  fill="none"
+                />
+                <path
+                  className="checkmark-check"
+                  fill="none"
+                  d="M14.1 27.2l7.1 7.2 16.7-16.8"
+                />
+              </svg>
+            </div>
           </div>
-        </div>
 
-        {/* Success Title */}
-        <h2 className="success-title">DEMO PAYMENT SUCCESSFUL</h2>
+          <h2 className="success-title">Demo Payment Successful</h2>
 
-        {/* Large Amount Display */}
-        <div className="success-amount-display">
-          <span className="currency-sign">₹</span>
-          <span className="amount-digits">{formatINR(transaction.amount)}</span>
-        </div>
-
-        {/* Paid to Receiver Pill */}
-        <div className="success-receiver-pill">
-          <div 
-            className="mini-avatar"
-            style={{ background: transaction.merchant.avatarBg || '#10b981' }}
-          >
-            {transaction.merchant.initial || transaction.merchant.name?.charAt(0)}
+          <div className="success-amount-display">
+            <span className="currency-sign">₹</span>
+            <span className="amount-digits">{formatINR(transaction.amount)}</span>
           </div>
-          <div className="receiver-text-col">
-            <span className="paid-to-label">Paid to</span>
-            <span className="paid-to-name">{transaction.merchant.name}</span>
+
+          <div className="success-receiver-pill">
+            <div
+              className="mini-avatar"
+              style={{ background: transaction.merchant.avatarBg || '#00b9f1' }}
+            >
+              {transaction.merchant.initial || transaction.merchant.name?.charAt(0)}
+            </div>
+            <div className="receiver-text-col">
+              <span className="paid-to-label">Paid to</span>
+              <span className="paid-to-name">{transaction.merchant.name}</span>
+            </div>
           </div>
         </div>
 

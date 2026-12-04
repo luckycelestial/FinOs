@@ -1,30 +1,45 @@
 /* ==========================================================================
-   FinOS — Adaptive Financial Experience Infrastructure
-   Solid-Color Mobile-First Fintech Design System
+   FinOS — Paytm "The Digital Revolution" Super App Design System
+   Light Mode Primary (#ffffff / #f5f8fa / #002e6e / #00b9f1) + Dark Mode
    ========================================================================== */
 
 :root {
-  --finos-bg: #000000;
-  --finos-surface: #000000;
-  --finos-card: #151518;
-  --finos-card-elevated: #1c1c20;
-  --finos-card-inset: #0e0e10;
-  --finos-border: #242429;
-  --finos-border-strong: #323238;
-  --finos-text: #ffffff;
-  --finos-text-muted: #a1a1aa;
-  --finos-text-dim: #71717a;
+  --finos-bg: var(--bg-surface-subtle, #f5f8fa);
+  --finos-surface: var(--bg-canvas, #ffffff);
+  --finos-card: var(--bg-card, #ffffff);
+  --finos-card-elevated: var(--bg-card-elevated, #f5f8fa);
+  --finos-card-inset: var(--bg-surface-subtle, #f5f8fa);
+  --finos-border: var(--border-default, #edeff0);
+  --finos-border-strong: var(--border-strong, #d7dce0);
+  --finos-text: var(--text-primary, #000000);
+  --finos-text-muted: var(--text-muted, #757575);
+  --finos-text-dim: var(--text-muted, #757575);
   --finos-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --paytm-navy: #002e6e;
+  --paytm-navy-deep: #002255;
+  --paytm-cyan: #00b9f1;
+  --paytm-cyan-hover: #009fd1;
+  --paytm-cyan-tint: #e5f8fe;
+  --paytm-crimson: #ec184a;
+  --paytm-emerald: #00b976;
+  --paytm-amber: #f59e0b;
 }
 
-/* Solid Obsidian Viewport */
+[data-theme="dark"] {
+  --paytm-navy: #081b3a;
+  --paytm-navy-deep: #041126;
+  --paytm-cyan-tint: rgba(0, 185, 241, 0.14);
+}
+
+/* Main App Viewport */
 .finos-app-viewport {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background-color: var(--finos-bg);
-  background-image: none;
-  transition: transform 0.35s var(--finos-ease);
+  color: var(--finos-text);
+  transition: transform 0.35s var(--finos-ease), background-color 0.25s ease;
 }
 
 .finos-app-viewport.is-flipped {
@@ -33,150 +48,13 @@
   transform: rotate(180deg);
 }
 
-/* Top Presentation Bar (Solid) */
-.finos-top-bar {
-  min-height: 58px;
-  padding: 0.65rem 1.25rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  background: #0d1119;
-  border-bottom: 1px solid var(--finos-border);
-  position: sticky;
-  top: 0;
-  z-index: 120;
-}
-
-.finos-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-shrink: 0;
-}
-
-.finos-logo-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--persona-hero, #5b5ce6);
-  color: #ffffff;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 0.9rem;
-  transition: background 0.3s var(--finos-ease);
-}
-
-.finos-brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.finos-brand-name {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1rem;
-  letter-spacing: -0.02em;
-  color: var(--finos-text);
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.finos-brand-sub {
-  font-size: 0.68rem;
-  color: var(--finos-text-dim);
-}
-
-/* Mode Switcher Dock (Sticky at Top) */
-.finos-switcher-dock {
-  display: flex;
-  justify-content: center;
-  padding: 0.7rem 1rem 0.35rem;
-  position: sticky;
-  top: 0;
-  z-index: 120;
-  background: var(--finos-bg);
-}
-
-.finos-persona-switcher {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.3rem;
-  border-radius: 14px;
-  background: #141924;
-  border: 1px solid var(--finos-border-strong);
-  overflow-x: auto;
-  max-width: 100%;
-  scrollbar-width: none;
-}
-
-.finos-persona-switcher::-webkit-scrollbar {
-  display: none;
-}
-
-.persona-switch-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.42rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: 10px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--finos-text-muted);
-  white-space: nowrap;
-  transition: all 0.22s var(--finos-ease);
-}
-
-.persona-switch-pill:hover {
-  color: var(--finos-text);
-  background: #1d2434;
-}
-
-.persona-switch-pill.active {
-  color: #ffffff;
-  background: var(--pill-accent, var(--persona-accent));
-}
-
-/* Top Bar Controls (Solid) */
-.finos-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.finos-ctrl-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.38rem;
-  padding: 0.42rem 0.72rem;
-  border-radius: 9px;
-  background: #171d2b;
-  border: 1px solid var(--finos-border);
-  color: var(--finos-text-muted);
-  font-size: 0.76rem;
-  font-weight: 600;
-  transition: all 0.2s ease;
-}
-
-.finos-ctrl-btn:hover {
-  background: #20283a;
-  color: var(--finos-text);
-  border-color: var(--finos-border-strong);
-}
-
 /* Main Device Shell */
 .finos-main-stage {
   flex: 1;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 0.85rem 1rem 2rem;
+  padding: 1rem 1rem 2rem;
 }
 
 .finos-device {
@@ -186,31 +64,37 @@
   flex-direction: column;
   overflow: hidden;
   position: relative;
-  transition: max-width 0.35s var(--finos-ease), border-radius 0.35s var(--finos-ease);
+  transition: max-width 0.35s var(--finos-ease), border-radius 0.35s var(--finos-ease), background-color 0.25s ease;
 }
 
-.finos-device .phone-notch-bar,
+.finos-device .phone-notch-bar {
+  background: var(--paytm-navy);
+  color: rgba(255, 255, 255, 0.85);
+}
+
 .finos-device .phone-home-indicator-bar {
-  background: #000000;
+  background: var(--finos-surface);
+}
+
+.finos-device .home-bar-pill {
+  background: var(--finos-border-strong);
 }
 
 .finos-device.phone-frame-mode {
-  max-width: 420px;
-  height: 780px;
-  max-height: calc(100vh - 84px);
-  border-radius: 36px;
-  border: 1px solid #26262b;
-  box-shadow:
-    0 28px 60px -12px #000000,
-    0 0 0 8px #111113;
+  max-width: 440px;
+  height: 820px;
+  max-height: calc(100dvh - 32px);
+  border-radius: 34px;
+  border: 1px solid var(--finos-border-strong);
+  box-shadow: var(--shadow-phone);
 }
 
 .finos-device.fluid-frame-mode {
-  max-width: 560px;
+  max-width: 520px;
   min-height: 760px;
-  border-radius: 22px;
+  border-radius: 20px;
   border: 1px solid var(--finos-border);
-  box-shadow: 0 24px 48px -12px #000000;
+  box-shadow: var(--shadow-card);
 }
 
 .finos-screen-body {
@@ -220,8 +104,9 @@
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
+  background: var(--finos-bg);
   scrollbar-width: thin;
-  scrollbar-color: #2b3449 transparent;
+  scrollbar-color: var(--finos-border-strong) transparent;
 }
 
 .finos-screen-body::-webkit-scrollbar {
@@ -229,33 +114,45 @@
 }
 
 .finos-screen-body::-webkit-scrollbar-thumb {
-  background: #2b3449;
+  background: var(--finos-border-strong);
   border-radius: 4px;
 }
 
-/* Inner App Header (OLED Black, Real Fintech Top Strip) */
+/* =====================================================================
+   Top Midnight Blue Hero Header & Controls
+   ===================================================================== */
 .finos-app-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.65rem 1rem 0.55rem;
-  background: #000000;
+  padding: 0.7rem 1rem 0.75rem;
+  background: var(--paytm-navy);
+  color: #ffffff;
+}
+
+.finos-app-header.subpage-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .finos-header-avatar-btn {
   position: relative;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
-  background: var(--persona-accent, #6d28d9);
+  border-radius: 9999px;
+  background: #00b9f1;
   color: #ffffff;
-  font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 0.92rem;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  transition: transform 0.15s ease;
+}
+
+.finos-header-avatar-btn:active {
+  transform: scale(0.95);
 }
 
 .finos-header-qr-mini {
@@ -266,8 +163,8 @@
   height: 16px;
   border-radius: 50%;
   background: #ffffff;
-  color: #000000;
-  border: 1.5px solid #000000;
+  color: #002e6e;
+  border: 1.5px solid #002e6e;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -277,70 +174,115 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  min-width: 0;
 }
 
 .finos-mode-title {
-  font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--finos-text);
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.finos-upi-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.69rem;
+  font-weight: 500;
+  font-family: var(--font-mono);
+  max-width: 175px;
+  transition: background 0.18s ease;
+}
+
+.finos-upi-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.finos-upi-pill-btn span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .finos-mode-sub-tiny {
   display: block;
-  font-size: 0.69rem;
+  font-size: 0.72rem;
   font-weight: 500;
-  color: var(--finos-text-dim);
-  line-height: 1.1;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.2;
 }
 
 .finos-app-header-icons {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.38rem;
+  flex-shrink: 0;
 }
 
 .finos-icon-circle-btn {
+  position: relative;
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #141416;
-  border: 1px solid #242429;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #d4d4d8;
-  transition: all 0.2s ease;
+  color: #ffffff;
+  transition: background 0.18s ease, transform 0.14s ease;
 }
 
 .finos-icon-circle-btn:hover {
-  color: #ffffff;
-  background: #1f1f24;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.finos-icon-circle-btn:active {
+  transform: scale(0.95);
 }
 
 .finos-icon-circle-btn.active {
-  background: var(--persona-accent);
-  border-color: var(--persona-accent);
+  background: #00b9f1;
+  border-color: #00b9f1;
   color: #ffffff;
 }
 
-/* Dashboard Animated Container */
+.finos-unread-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ec184a;
+  border: 1.5px solid var(--paytm-navy);
+}
+
+/* =====================================================================
+   Dashboard Scroll Container & Midnight Blue Hero Block
+   ===================================================================== */
 .finos-dashboard-scroll {
   flex: 1;
-  padding: 0 0 1.75rem;
-  background: #000000;
+  padding: 0 0 1.5rem;
+  background: var(--finos-bg);
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
-  animation: finosFadeSlide 0.28s var(--finos-ease);
+  gap: 0.75rem;
+  animation: finosFadeSlide 0.25s var(--finos-ease);
 }
 
 .finos-home-pad {
   padding: 0 1rem;
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 0.75rem;
 }
 
 @keyframes finosFadeSlide {
@@ -354,54 +296,71 @@
   }
 }
 
-/* Consumer Fintech Hero Showcase (PhonePe-style Rich Solid Banner) */
-.finos-oled-hero-banner {
-  background: var(--persona-hero);
-  margin: 0 0.85rem;
-  border-radius: 18px;
-  padding: 1.25rem 1.15rem 1rem;
+/* Midnight Blue Hero Band (Seamless with App Header) */
+.finos-paytm-hero-band {
+  background: linear-gradient(180deg, var(--paytm-navy) 0%, #003a8c 100%);
+  padding: 0.45rem 1rem 2.2rem;
   color: #ffffff;
-  text-align: center;
+}
+
+[data-theme="dark"] .finos-paytm-hero-band {
+  background: linear-gradient(180deg, #081b3a 0%, #0b244d 100%);
+}
+
+.finos-hero-top-row {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.42rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .finos-hero-eyebrow {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #f4f4f5;
-  opacity: 0.9;
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 0.15rem;
 }
 
 .finos-hero-balance {
-  font-family: var(--font-display);
-  font-size: 2.15rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.08;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
 }
 
 .finos-hero-label {
-  font-size: 0.78rem;
-  color: #f4f4f5;
+  display: block;
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.76);
   font-weight: 500;
+  margin-top: 0.15rem;
+}
+
+.finos-hero-right-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.38rem;
 }
 
 .finos-hero-cta-btn {
-  margin-top: 0.35rem;
-  padding: 0.56rem 1.55rem;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #111113;
-  font-size: 0.86rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  background: #00b9f1;
+  color: #ffffff;
+  font-size: 0.82rem;
   font-weight: 700;
-  border: none;
-  cursor: pointer;
-  transition: transform 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: background 0.18s ease, transform 0.14s ease;
+}
+
+.finos-hero-cta-btn:hover {
+  background: #009fd1;
 }
 
 .finos-hero-cta-btn:active {
@@ -409,147 +368,345 @@
 }
 
 .finos-hero-secondary {
-  margin-top: 0.2rem;
-  font-size: 0.67rem;
-  color: #e4e4e7;
-  opacity: 0.85;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.12);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
-/* 4-Column Vibrant Circle Transfers Row (Directly on OLED #000000) */
-.finos-upi-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+/* Student Sub-Profile Toggle inside Hero */
+.finos-student-toggle-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  background: rgba(0, 0, 0, 0.22);
+  padding: 0.25rem;
+  border-radius: 10px;
   margin-bottom: 0.75rem;
 }
 
-.finos-upi-section-head h2 {
-  font-family: var(--font-display);
-  font-size: 0.96rem;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: -0.01em;
+.finos-student-toggle-btn {
+  padding: 0.38rem 0.5rem;
+  border-radius: 7px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  transition: all 0.18s ease;
 }
 
-.finos-mini-cap-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.28rem 0.65rem;
-  border-radius: 999px;
-  background: #1a1a1e;
-  border: 1px solid #2b2b31;
-  color: #e4e4e7;
-  font-size: 0.71rem;
-  font-weight: 600;
+.finos-student-toggle-btn.active {
+  background: #00b9f1;
+  color: #ffffff;
+}
+
+/* Overlapping 4-Action Quick Transfer Card (-22px overlap) */
+.finos-hero-actions-card {
+  margin: -1.45rem 1rem 0;
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border);
+  border-radius: 16px;
+  padding: 0.9rem 0.75rem 0.85rem;
+  position: relative;
+  z-index: 5;
+  box-shadow: var(--shadow-card);
 }
 
 .finos-circle-actions-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
 .finos-circle-action-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.2rem 0.15rem;
+  gap: 0.42rem;
+  padding: 0.2rem 0.1rem;
   background: transparent;
-  border: none;
-  color: #ffffff;
+  color: var(--finos-text);
   text-align: center;
+  transition: transform 0.15s ease;
+}
+
+.finos-circle-action-item:hover .finos-circle-icon {
+  transform: translateY(-2px);
+}
+
+.finos-circle-action-item:active .finos-circle-icon {
+  transform: scale(0.95);
 }
 
 .finos-circle-icon {
   position: relative;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--persona-accent, #6d28d9);
-  color: #ffffff;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--paytm-cyan-tint);
+  color: #002e6e;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.16s ease;
+  transition: transform 0.18s ease, background 0.18s ease;
 }
 
-.finos-circle-action-item:active .finos-circle-icon {
-  transform: scale(0.94);
+[data-theme="dark"] .finos-circle-icon {
+  color: #00b9f1;
 }
 
-.finos-circle-dot {
+.finos-circle-icon.primary-cyan {
+  background: #00b9f1;
+  color: #ffffff;
+}
+
+.finos-micro-badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #22c55e;
-  border: 2px solid #000000;
+  top: -6px;
+  right: -6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ec184a;
+  color: #ffffff;
+  font-size: 9px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .finos-circle-label {
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: #f4f4f5;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--finos-text);
   line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   max-width: 78px;
 }
 
-/* Horizontal Ticker Strip (Buy Gold / Live Insight Bar) */
-.finos-ticker-scroll {
-  display: flex;
-  gap: 0.6rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 0.1rem;
-}
-
-.finos-ticker-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.finos-ticker-pill {
-  flex: 0 0 82%;
+/* =====================================================================
+   Paytm Wallet & UPI Lite Strip
+   ===================================================================== */
+.finos-wallet-strip {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.62rem 0.8rem;
-  border-radius: 12px;
-  background: #141416;
-  border: 1px solid #242429;
-  color: #f4f4f5;
-  font-size: 0.76rem;
-  font-weight: 500;
-  text-align: left;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: linear-gradient(90deg, #e5f8fe 0%, #ffffff 70%);
+  border: 1px solid var(--finos-border);
+  border-radius: 16px;
+  padding: 0.75rem 0.9rem;
 }
 
-.finos-ticker-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--persona-accent, #6d28d9);
-  color: #ffffff;
+[data-theme="dark"] .finos-wallet-strip {
+  background: linear-gradient(90deg, rgba(0, 185, 241, 0.12) 0%, #121212 75%);
+}
+
+.finos-wallet-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.finos-wallet-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #002e6e;
+  color: #00b9f1;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.finos-ticker-msg {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.finos-wallet-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--finos-text-muted);
 }
 
-/* Dark Rounded-Square Shortcuts Grid (Recharge & Bills Style) */
+.finos-wallet-bal {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--finos-text);
+  line-height: 1.2;
+}
+
+.finos-wallet-add-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: #00b9f1;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  transition: background 0.18s ease, transform 0.14s ease;
+}
+
+.finos-wallet-add-btn:hover {
+  background: #009fd1;
+}
+
+.finos-wallet-add-btn:active {
+  transform: scale(0.96);
+}
+
+/* =====================================================================
+   Horizontal Promo & Intelligence Banner Carousel
+   ===================================================================== */
+.finos-carousel-card {
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border);
+  border-radius: 16px;
+  overflow: hidden;
+  padding: 0.85rem 0.95rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.finos-carousel-slide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-align: left;
+  width: 100%;
+  background: linear-gradient(125deg, #002e6e 0%, #004ea8 100%);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+  min-height: 92px;
+  transition: transform 0.16s ease;
+}
+
+.finos-carousel-slide.alt {
+  background: linear-gradient(125deg, #004b87 0%, #0082c8 100%);
+}
+
+.finos-carousel-slide:active {
+  transform: scale(0.99);
+}
+
+.finos-carousel-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #ec184a;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+}
+
+.finos-carousel-tag.cyan {
+  background: #00b9f1;
+  color: #ffffff;
+}
+
+.finos-carousel-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+}
+
+.finos-carousel-desc {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.86);
+  line-height: 1.35;
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.finos-carousel-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.finos-carousel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #d0d5dd;
+  transition: all 0.2s ease;
+}
+
+[data-theme="dark"] .finos-carousel-dot {
+  background: #363636;
+}
+
+.finos-carousel-dot.active {
+  width: 16px;
+  background: #00b9f1;
+}
+
+/* =====================================================================
+   Signature 4xN Service Grid Card (Recharge, Bills & Shortcuts)
+   ===================================================================== */
+.finos-service-card {
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border);
+  border-radius: 16px;
+  padding: 1rem;
+}
+
+.finos-upi-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.finos-upi-section-head h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--finos-text);
+  letter-spacing: -0.01em;
+}
+
+.finos-view-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #00b9f1;
+}
+
+.finos-view-all-link:hover {
+  color: #009fd1;
+}
+
 .finos-tile-actions-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 0.55rem;
+  row-gap: 16px;
+  column-gap: 8px;
 }
 
 .finos-tile-action-item {
@@ -558,60 +715,145 @@
   align-items: center;
   gap: 0.42rem;
   background: transparent;
-  border: none;
-  color: #ffffff;
+  color: var(--finos-text);
   text-align: center;
 }
 
-.finos-dark-square-icon {
-  width: 100%;
-  height: 54px;
-  border-radius: 14px;
-  background: #161618;
-  border: 1px solid #252529;
+.finos-tile-action-item:hover .finos-service-icon-box {
+  transform: translateY(-2px);
+}
+
+.finos-tile-action-item:active .finos-service-icon-box {
+  transform: scale(0.95);
+}
+
+.finos-service-icon-box {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--tile-bg, #e5f8fe);
+  color: var(--tile-color, #002e6e);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--tile-color, var(--persona-accent, #a78bfa));
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: transform 0.16s ease;
 }
 
-.finos-tile-action-item:active .finos-dark-square-icon {
-  background: #1f1f23;
-  transform: scale(0.96);
+[data-theme="dark"] .finos-service-icon-box {
+  background: rgba(0, 185, 241, 0.12);
 }
 
-/* Bottom Prompt + More -> Strip */
+/* =====================================================================
+   Transaction Bubbles (People & Recent Billers)
+   ===================================================================== */
+.finos-bubbles-row {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.finos-bubbles-row::-webkit-scrollbar {
+  display: none;
+}
+
+.finos-bubble-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 58px;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.finos-bubble-avatar-wrap {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 9999px;
+  border: 1px solid var(--finos-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1rem;
+  transition: transform 0.16s ease;
+}
+
+.finos-bubble-item:hover .finos-bubble-avatar-wrap {
+  transform: scale(1.04);
+}
+
+.finos-bubble-subbadge {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border);
+  color: #002e6e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .finos-bubble-subbadge {
+  color: #00b9f1;
+}
+
+.finos-bubble-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--finos-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+/* Assistant Prompt Strip */
 .finos-more-strip-row {
   display: flex;
   align-items: stretch;
-  gap: 0.55rem;
-  margin-top: 0.75rem;
+  gap: 0.5rem;
 }
 
 .finos-more-strip-info {
   flex: 1;
-  background: #141416;
-  border: 1px solid #242429;
-  border-radius: 12px;
-  padding: 0.65rem 0.85rem;
-  font-size: 0.75rem;
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border);
+  border-radius: 16px;
+  padding: 0.72rem 0.9rem;
+  font-size: 13px;
   font-weight: 500;
-  color: #e4e4e7;
+  color: var(--finos-text);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   text-align: left;
+  transition: border-color 0.18s ease;
+}
+
+.finos-more-strip-info:hover {
+  border-color: #00b9f1;
 }
 
 .finos-more-strip-btn {
-  padding: 0.65rem 0.95rem;
-  border-radius: 12px;
-  background: #141416;
-  border: 1px solid #242429;
-  color: #c4b5fd;
-  font-size: 0.77rem;
+  padding: 0.72rem 0.95rem;
+  border-radius: 16px;
+  background: var(--paytm-cyan-tint);
+  border: 1px solid var(--surface-info-border, #bae9fb);
+  color: var(--surface-info-text, #002e6e);
+  font-size: 13px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -619,23 +861,26 @@
   flex-shrink: 0;
 }
 
-/* Dynamic Persona Modules */
+/* =====================================================================
+   Dynamic Persona Modules
+   ===================================================================== */
 .finos-modules-stack {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.75rem;
 }
 
 .finos-module-card {
   background: var(--finos-card);
   border: 1px solid var(--finos-border);
   border-radius: 16px;
-  padding: 0.95rem 1rem;
-  transition: border-color 0.25s ease;
+  padding: 1rem;
+  transition: border-color 0.22s ease;
 }
 
 .finos-module-card.highlighted {
-  border-color: var(--persona-accent);
+  border-color: #00b9f1;
+  box-shadow: 0 0 0 2px rgba(0, 185, 241, 0.18);
 }
 
 .finos-module-header {
@@ -653,11 +898,11 @@
 }
 
 .finos-module-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--persona-accent-soft);
-  color: var(--persona-accent);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--paytm-cyan-tint);
+  color: var(--surface-info-text, #002e6e);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -665,25 +910,25 @@
 }
 
 .finos-module-title {
-  font-family: var(--font-display);
-  font-size: 0.9rem;
+  font-size: 15px;
   font-weight: 700;
   color: var(--finos-text);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .finos-module-subtitle {
-  font-size: 0.7rem;
-  color: var(--finos-text-dim);
+  font-size: 12px;
+  color: var(--finos-text-muted);
   margin-top: 2px;
 }
 
-/* Progress Bars & Metrics (Solid) */
+/* Progress Bars & Metrics */
 .finos-progress-track {
   width: 100%;
   height: 8px;
   border-radius: 4px;
-  background: #22293a;
+  background: var(--finos-bg);
+  border: 1px solid var(--finos-border);
   overflow: hidden;
   margin: 0.45rem 0;
 }
@@ -691,7 +936,7 @@
 .finos-progress-fill {
   height: 100%;
   border-radius: 4px;
-  background: var(--persona-accent);
+  background: #00b9f1;
   transition: width 0.45s var(--finos-ease);
 }
 
@@ -700,7 +945,7 @@
 }
 
 .finos-progress-fill.danger {
-  background: #ef4444;
+  background: #ec184a;
 }
 
 .finos-row-between {
@@ -712,9 +957,9 @@
 
 .finos-sub-item {
   background: var(--finos-card-inset);
-  border: 1px solid #1f2636;
+  border: 1px solid var(--finos-border);
   border-radius: 12px;
-  padding: 0.65rem 0.75rem;
+  padding: 0.68rem 0.78rem;
 }
 
 .finos-sub-list {
@@ -724,42 +969,41 @@
 }
 
 .finos-item-title {
-  font-size: 0.82rem;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--finos-text);
 }
 
 .finos-item-meta {
-  font-size: 0.7rem;
+  font-size: 12px;
   color: var(--finos-text-muted);
 }
 
 .finos-item-amount {
-  font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.88rem;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--finos-text);
 }
 
-/* Solid Rectangular Action Buttons & Clean Inline Status Text */
+/* Action Pills & Buttons */
 .finos-action-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.36rem 0.7rem;
+  padding: 0.38rem 0.72rem;
   border-radius: 8px;
-  font-size: 0.72rem;
+  font-size: 12px;
   font-weight: 600;
-  background: var(--persona-accent-soft);
-  color: #ffffff;
-  border: 1px solid var(--persona-accent-border);
-  transition: all 0.2s ease;
+  background: var(--paytm-cyan-tint);
+  color: var(--surface-info-text, #002e6e);
+  border: 1px solid var(--surface-info-border, #bae9fb);
+  transition: all 0.18s ease;
 }
 
 .finos-action-pill:hover:not(:disabled) {
-  background: var(--persona-accent);
-  border-color: var(--persona-accent);
+  background: #00b9f1;
+  border-color: #00b9f1;
   color: #ffffff;
 }
 
@@ -769,30 +1013,32 @@
 }
 
 .finos-action-pill.approve {
-  background: #0d3326;
-  color: #34d399;
-  border-color: #165942;
+  background: var(--surface-success-bg);
+  color: var(--surface-success-text);
+  border-color: var(--surface-success-border);
 }
 
-.finos-action-pill.approve:hover {
-  background: #059669;
+.finos-action-pill.approve:hover:not(:disabled) {
+  background: #00b976;
+  border-color: #00b976;
   color: #ffffff;
 }
 
 .finos-action-pill.decline {
-  background: #331418;
-  color: #f87171;
-  border-color: #5c2128;
+  background: var(--surface-danger-bg);
+  color: var(--surface-danger-text);
+  border-color: var(--surface-danger-border);
 }
 
-.finos-action-pill.decline:hover {
-  background: #dc2626;
+.finos-action-pill.decline:hover:not(:disabled) {
+  background: #ec184a;
+  border-color: #ec184a;
   color: #ffffff;
 }
 
-/* Clean Inline Status Text (No Pill Box Clutter) */
+/* Clean Inline Status Text */
 .finos-status-tag {
-  font-size: 0.68rem;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -802,20 +1048,20 @@
 }
 
 .finos-status-tag.pending {
-  color: #fbbf24;
+  color: #d97706;
 }
 
 .finos-status-tag.approved,
 .finos-status-tag.settled {
-  color: #34d399;
+  color: #00b976;
 }
 
 .finos-status-tag.declined,
 .finos-status-tag.overdue {
-  color: #f87171;
+  color: #ec184a;
 }
 
-/* Cash-flow Mini Bar Chart (Business Persona) */
+/* Cash-flow Mini Bar Chart */
 .finos-cashflow-bars {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -844,25 +1090,25 @@
 }
 
 .cf-bar.inflow {
-  background: #10b981;
+  background: #00b976;
 }
 
 .cf-bar.outflow {
-  background: #f59e0b;
+  background: #00b9f1;
 }
 
 .cf-bar.outflow.risk {
-  background: #ef4444;
+  background: #ec184a;
 }
 
 .cf-day-label {
-  font-size: 0.66rem;
+  font-size: 11px;
   color: var(--finos-text-muted);
   font-weight: 600;
 }
 
 .cf-day-label.risk {
-  color: #f87171;
+  color: #ec184a;
 }
 
 /* Recent Transactions Preview */
@@ -874,39 +1120,43 @@
 }
 
 .finos-section-title {
-  font-family: var(--font-display);
-  font-size: 0.88rem;
+  font-size: 16px;
   font-weight: 700;
   color: var(--finos-text);
+  letter-spacing: -0.01em;
 }
 
 .finos-text-link {
-  font-size: 0.73rem;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--persona-accent);
+  color: #00b9f1;
 }
 
 .finos-txn-row {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 0.65rem 0.75rem;
+  padding: 0.68rem 0.78rem;
   border-radius: 12px;
   background: var(--finos-card);
   border: 1px solid var(--finos-border);
+  transition: border-color 0.16s ease;
+}
+
+.finos-txn-row:hover {
+  border-color: #00b9f1;
 }
 
 .finos-txn-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   flex-shrink: 0;
 }
 
@@ -916,7 +1166,7 @@
 }
 
 .finos-txn-name {
-  font-size: 0.81rem;
+  font-size: 14px;
   font-weight: 600;
   color: var(--finos-text);
   white-space: nowrap;
@@ -925,33 +1175,34 @@
 }
 
 .finos-txn-sub {
-  font-size: 0.68rem;
-  color: var(--finos-text-dim);
+  font-size: 12px;
+  color: var(--finos-text-muted);
 }
 
 .finos-txn-amt {
-  font-family: var(--font-display);
-  font-size: 0.85rem;
+  font-size: 14px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .finos-txn-amt.debit {
-  color: #f8fafc;
+  color: var(--finos-text);
 }
 
 .finos-txn-amt.credit {
-  color: #34d399;
+  color: #00b976;
 }
 
-/* Bottom Navigation Bar (OLED #000000 with Elevated Center Scan QR Circle) */
+/* =====================================================================
+   Sticky Bottom Navigation Bar with Elevated Center Scan Any QR Dock
+   ===================================================================== */
 .finos-bottom-nav {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: end;
-  padding: 0.4rem 0.3rem 0.55rem;
-  background: #050507;
-  border-top: 1px solid #1e1e23;
+  padding: 0.4rem 0.35rem 0.5rem;
+  background: var(--finos-surface);
+  border-top: 1px solid var(--finos-border);
   flex-shrink: 0;
 }
 
@@ -960,21 +1211,21 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.22rem;
+  gap: 0.2rem;
   padding: 0.25rem 0.2rem;
-  border-radius: 10px;
-  color: #71717a;
-  font-size: 0.67rem;
+  border-radius: 8px;
+  color: var(--finos-text-muted);
+  font-size: 11px;
   font-weight: 600;
   transition: color 0.18s ease;
 }
 
 .finos-nav-tab:hover {
-  color: #d4d4d8;
+  color: var(--finos-text);
 }
 
 .finos-nav-tab.active {
-  color: #ffffff;
+  color: #00b9f1;
 }
 
 .finos-nav-icon-pill {
@@ -988,110 +1239,40 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding-bottom: 0.1rem;
+  gap: 2px;
+  padding-bottom: 0.05rem;
   background: transparent;
-  border: none;
+  color: var(--finos-text);
+  font-size: 10px;
+  font-weight: 700;
 }
 
 .finos-nav-qr-circle {
-  width: 48px;
-  height: 48px;
-  margin-top: -18px;
-  border-radius: 50%;
-  background: var(--persona-accent, #7c3aed);
+  width: 52px;
+  height: 52px;
+  margin-top: -22px;
+  border-radius: 9999px;
+  background: #002e6e;
   color: #ffffff;
-  border: 3px solid #000000;
+  border: 3px solid var(--finos-surface);
+  outline: 2px solid #00b9f1;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px #000000;
+  box-shadow: 0 8px 20px rgba(0, 46, 110, 0.22);
+  transition: transform 0.16s ease;
 }
 
-/* Bento 5-Mode Overview Modal (Solid) */
-.finos-bento-backdrop {
-  position: fixed;
-  inset: 0;
-  background: #05070b;
-  z-index: 250;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.25rem;
+.finos-nav-qr-slot:active .finos-nav-qr-circle {
+  transform: scale(0.95);
 }
 
-.finos-bento-modal {
-  width: 100%;
-  max-width: 980px;
-  max-height: 90vh;
-  overflow-y: auto;
-  background: #0e121b;
-  border: 1px solid var(--finos-border-strong);
-  border-radius: 20px;
-  padding: 1.5rem;
-  box-shadow: 0 30px 70px #000000;
-}
-
-.finos-bento-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
-.finos-bento-card {
-  background: #151a26;
-  border: 1px solid var(--finos-border);
-  border-radius: 18px;
-  padding: 1rem;
-  text-align: left;
-  transition: all 0.22s var(--finos-ease);
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.finos-bento-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--bento-accent);
-}
-
-.finos-bento-hero {
-  border-radius: 12px;
-  padding: 0.9rem 1rem;
-  color: #ffffff;
-}
-
-.finos-bento-actions {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.55rem;
-}
-
-.finos-bento-action-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.28rem;
-  padding: 0.45rem;
-  font-size: 0.72rem;
-  color: var(--finos-text-muted);
-}
-
-.finos-bento-insight {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--finos-border);
-  font-size: 0.74rem;
-  color: var(--finos-text-muted);
-}
-
-/* Receive Money QR & Toast (Solid) */
+/* Receive Money QR & Toast */
 .finos-receive-qr-box {
   background: #ffffff;
   padding: 1rem;
   border-radius: 16px;
+  border: 1px solid var(--finos-border);
   width: 196px;
   height: 196px;
   margin: 0.75rem auto;
@@ -1102,21 +1283,21 @@
 
 .finos-toast {
   position: fixed;
-  bottom: 84px;
+  bottom: 88px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 300;
-  background: #181e2c;
-  color: #f8fafc;
-  border: 1px solid var(--persona-accent-border, #2e374d);
-  padding: 0.62rem 1rem;
+  background: #002e6e;
+  color: #ffffff;
+  border: 1px solid rgba(0, 185, 241, 0.45);
+  padding: 0.65rem 1rem;
   border-radius: 10px;
-  font-size: 0.8rem;
+  font-size: 13px;
   font-weight: 600;
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  box-shadow: 0 12px 28px #000000;
+  box-shadow: 0 10px 26px rgba(0, 46, 110, 0.28);
   animation: finosFadeSlide 0.25s var(--finos-ease);
 }
 
@@ -1126,13 +1307,6 @@
     height: 100dvh;
     min-height: 100dvh;
     overflow: hidden;
-  }
-
-  .finos-switcher-dock {
-    padding: max(0.55rem, env(safe-area-inset-top)) 0.65rem 0.5rem;
-    background: #0d1119;
-    border-bottom: 1px solid var(--finos-border);
-    flex-shrink: 0;
   }
 
   .finos-main-stage {
@@ -1168,7 +1342,7 @@
 
   .finos-bottom-nav {
     flex-shrink: 0;
-    padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+    padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
   }
 }
 
@@ -1176,41 +1350,43 @@
    PWA Path Launcher (/ route) & Profile Page (Below 18 vs Above 18)
    ===================================================================== */
 .finos-launcher-wrap {
-  padding: 1.15rem 1rem 1.8rem;
+  padding: 1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.85rem;
 }
 
 .finos-launcher-hero {
-  background: #141416;
-  border: 1px solid #242429;
+  background: linear-gradient(145deg, #002e6e 0%, #0046a3 100%);
   border-radius: 16px;
-  padding: 1rem 1.05rem;
+  padding: 1.15rem 1.1rem;
+  color: #ffffff;
 }
 
 .finos-launcher-hero h2 {
-  font-family: 'Outfit', sans-serif;
   font-size: 1.15rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: #ffffff;
   margin-bottom: 0.3rem;
 }
 
 .finos-launcher-hero p {
-  font-size: 0.78rem;
-  color: var(--finos-text-muted);
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.84);
   line-height: 1.45;
 }
 
 .finos-launcher-status {
-  margin-top: 0.65rem;
+  margin-top: 0.7rem;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   font-size: 0.72rem;
   font-weight: 600;
-  color: #34d399;
+  color: #7ee8ff;
+  background: rgba(0, 185, 241, 0.16);
+  padding: 4px 10px;
+  border-radius: 9999px;
 }
 
 .finos-launcher-list {
@@ -1224,33 +1400,33 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.85rem 0.95rem;
-  background: #141416;
-  border: 1px solid #242429;
-  border-left: 4px solid var(--launch-accent, #7c3aed);
-  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border);
+  border-left: 4px solid #00b9f1;
+  border-radius: 16px;
   text-decoration: none;
-  color: #f4f4f5;
+  color: var(--finos-text);
   transition: border-color 0.2s ease, transform 0.15s ease;
 }
 
 .finos-launcher-card:hover {
-  border-color: var(--launch-accent, #6366f1);
+  border-color: #00b9f1;
   transform: translateY(-1px);
 }
 
 .finos-launcher-card-info strong {
   display: block;
-  font-size: 0.92rem;
+  font-size: 0.94rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--finos-text);
 }
 
 .finos-launcher-card-info span {
   display: block;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--finos-text-muted);
-  margin-top: 0.12rem;
+  margin-top: 0.15rem;
 }
 
 .finos-launcher-card-right {
@@ -1262,9 +1438,9 @@
 }
 
 .finos-launcher-path {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 0.72rem;
-  color: var(--launch-accent, #818cf8);
+  color: #00b9f1;
   font-weight: 600;
 }
 
@@ -1272,30 +1448,32 @@
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.72rem;
-  color: var(--finos-text-dim);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--finos-text);
 }
 
 /* Profile Page */
 .finos-profile-page {
-  padding: 0.75rem 0.9rem 5rem;
+  padding: 0.85rem 1rem 4rem;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
 }
 
 .finos-profile-card {
-  background: #141416;
-  border: 1px solid #242429;
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border);
   border-radius: 16px;
-  padding: 0.95rem;
+  padding: 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 
 .finos-profile-card.compact {
-  padding: 0.8rem 0.95rem;
+  padding: 0.85rem 1rem;
 }
 
 .finos-profile-top {
@@ -1308,10 +1486,9 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: var(--persona-accent, #6366f1);
+  background: #002e6e;
   color: #ffffff;
-  font-family: 'Outfit', sans-serif;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 1.15rem;
   display: flex;
   align-items: center;
@@ -1332,9 +1509,9 @@
 }
 
 .finos-profile-title-row h2 {
-  font-size: 0.98rem;
+  font-size: 1rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--finos-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1343,14 +1520,14 @@
 .finos-mode-tag {
   font-size: 0.68rem;
   font-weight: 700;
-  color: var(--persona-accent, #818cf8);
+  color: #00b9f1;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   flex-shrink: 0;
 }
 
 .finos-profile-sub {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: var(--finos-text-muted);
   margin-top: 0.15rem;
 }
@@ -1361,9 +1538,9 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding-top: 0.55rem;
-  border-top: 1px solid #1e2638;
-  font-size: 0.71rem;
-  color: var(--finos-text-dim);
+  border-top: 1px solid var(--finos-border);
+  font-size: 0.72rem;
+  color: var(--finos-text-muted);
 }
 
 .finos-storage-row span {
@@ -1373,12 +1550,12 @@
 }
 
 .finos-storage-row code {
-  font-family: 'JetBrains Mono', monospace;
-  color: #cbd5e1;
+  font-family: var(--font-mono);
+  color: var(--finos-text);
 }
 
 .finos-saved-txt {
-  color: #34d399 !important;
+  color: #00b976 !important;
   font-weight: 600;
 }
 
@@ -1386,17 +1563,17 @@
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
-  color: var(--persona-accent, #818cf8);
+  color: #00b9f1;
 }
 
 .finos-profile-section-head h3 {
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  color: #f1f5f9;
+  color: var(--finos-text);
 }
 
 .finos-profile-section-head p {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   color: var(--finos-text-muted);
   margin-top: 0.1rem;
 }
@@ -1412,23 +1589,22 @@
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.75rem 0.7rem;
-  background: #0c0c0e;
-  border: 1px solid #242429;
+  background: var(--finos-card-inset);
+  border: 1px solid var(--finos-border);
   border-radius: 12px;
   text-align: left;
-  color: #cbd5e1;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  color: var(--finos-text-muted);
 }
 
 .finos-gov-option.active {
-  background: #1b1b20;
-  border-color: var(--persona-accent, #6366f1);
-  color: #ffffff;
+  background: var(--paytm-cyan-tint);
+  border-color: #00b9f1;
+  color: var(--finos-text);
 }
 
 .finos-gov-icon {
   margin-top: 0.1rem;
-  color: var(--persona-accent, #818cf8);
+  color: #00b9f1;
   flex-shrink: 0;
 }
 
@@ -1441,26 +1617,26 @@
 .finos-gov-copy strong {
   font-size: 0.82rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--finos-text);
 }
 
 .finos-gov-copy span {
-  font-size: 0.71rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  color: var(--persona-accent, #818cf8);
+  color: #00b9f1;
 }
 
 .finos-gov-copy small {
-  font-size: 0.66rem;
-  color: var(--finos-text-dim);
+  font-size: 0.67rem;
+  color: var(--finos-text-muted);
   line-height: 1.25;
 }
 
 .finos-guardian-box {
-  background: #0c0c0e;
-  border: 1px solid #242429;
+  background: var(--finos-card-inset);
+  border: 1px solid var(--finos-border);
   border-radius: 12px;
-  padding: 0.7rem 0.75rem;
+  padding: 0.75rem 0.8rem;
 }
 
 .finos-guardian-row {
@@ -1471,13 +1647,13 @@
 }
 
 .finos-guardian-row strong {
-  font-size: 0.78rem;
-  color: #f8fafc;
+  font-size: 0.8rem;
+  color: var(--finos-text);
   display: block;
 }
 
 .finos-guardian-row p {
-  font-size: 0.7rem;
+  font-size: 0.71rem;
   color: var(--finos-text-muted);
   margin-top: 0.15rem;
 }
@@ -1487,12 +1663,12 @@
   flex-direction: column;
   gap: 0.2rem;
   flex-shrink: 0;
-  width: 78px;
+  width: 80px;
 }
 
 .finos-threshold-wrap label {
-  font-size: 0.66rem;
-  color: var(--finos-text-dim);
+  font-size: 0.67rem;
+  color: var(--finos-text-muted);
 }
 
 .finos-threshold-wrap input,
@@ -1500,12 +1676,12 @@
 .finos-inline-add input,
 .finos-inline-add select {
   width: 100%;
-  background: #0c0c0e;
-  border: 1px solid #28282e;
-  border-radius: 10px;
-  padding: 0.5rem 0.6rem;
-  color: #f8fafc;
-  font-size: 0.78rem;
+  background: var(--finos-card);
+  border: 1px solid var(--finos-border-strong);
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  color: var(--finos-text);
+  font-size: 0.8rem;
   font-family: inherit;
 }
 
@@ -1523,7 +1699,7 @@
 }
 
 .finos-field span {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   color: var(--finos-text-muted);
   font-weight: 600;
 }
@@ -1539,32 +1715,44 @@
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  padding: 0.6rem 0.85rem;
-  border-radius: 10px;
-  background: var(--persona-accent, #6366f1);
+  padding: 0.62rem 0.9rem;
+  border-radius: 8px;
+  background: #00b9f1;
   color: #ffffff;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 700;
   border: none;
   cursor: pointer;
+  transition: background 0.18s ease, transform 0.14s ease;
+}
+
+.finos-solid-btn:hover {
+  background: #009fd1;
+}
+
+.finos-solid-btn:active {
+  transform: scale(0.98);
 }
 
 .finos-solid-btn.secondary {
-  background: #1c1c21;
-  border: 1px solid #2e2e36;
-  color: #e2e8f0;
+  background: #002e6e;
+  color: #ffffff;
+}
+
+.finos-solid-btn.secondary:hover {
+  background: #002354;
 }
 
 .finos-locked-notice {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  background: #0c0c0e;
-  border: 1px solid #242429;
-  border-radius: 10px;
+  background: var(--surface-warn-bg);
+  border: 1px solid var(--surface-warn-border);
+  border-radius: 8px;
   padding: 0.65rem 0.75rem;
-  font-size: 0.74rem;
-  color: var(--finos-text-muted);
+  font-size: 0.75rem;
+  color: var(--surface-warn-text);
 }
 
 .finos-list-stack {
@@ -1578,21 +1766,21 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.6rem 0.7rem;
-  background: #0c0c0e;
-  border: 1px solid #242429;
+  padding: 0.62rem 0.75rem;
+  background: var(--finos-card-inset);
+  border: 1px solid var(--finos-border);
   border-radius: 10px;
 }
 
 .finos-list-row strong {
   display: block;
-  font-size: 0.79rem;
-  color: #f1f5f9;
+  font-size: 0.8rem;
+  color: var(--finos-text);
 }
 
 .finos-list-meta {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.71rem;
   color: var(--finos-text-muted);
   margin-top: 0.1rem;
 }
@@ -1601,8 +1789,8 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: #1a2132;
-  color: #f87171;
+  background: var(--surface-danger-bg);
+  color: #ec184a;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1610,8 +1798,8 @@
 }
 
 .finos-empty-hint {
-  font-size: 0.74rem;
-  color: var(--finos-text-dim);
+  font-size: 0.75rem;
+  color: var(--finos-text-muted);
 }
 
 .finos-feature-checks {
@@ -1624,17 +1812,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.55rem 0.7rem;
-  background: #0c0c0e;
-  border: 1px solid #242429;
+  padding: 0.58rem 0.75rem;
+  background: var(--finos-card-inset);
+  border: 1px solid var(--finos-border);
   border-radius: 10px;
   text-align: left;
-  color: #e4e4e7;
+  color: var(--finos-text);
 }
 
 .finos-feature-check.pinned {
-  background: #1b1b20;
-  border-color: var(--persona-accent, #6366f1);
+  background: var(--paytm-cyan-tint);
+  border-color: #00b9f1;
 }
 
 .finos-feat-left {
@@ -1644,22 +1832,22 @@
 }
 
 .finos-feat-kind {
-  font-size: 0.64rem;
+  font-size: 0.65rem;
   text-transform: uppercase;
   font-weight: 700;
-  color: var(--finos-text-dim);
+  color: var(--finos-text-muted);
   min-width: 44px;
 }
 
 .finos-feat-left strong {
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
 .finos-feat-state {
-  font-size: 0.71rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  color: var(--persona-accent, #818cf8);
+  color: #00b9f1;
 }
 
 .finos-app-route-foot {
@@ -1671,13 +1859,13 @@
 
 .finos-app-route-foot strong {
   display: block;
-  font-size: 0.76rem;
-  color: #f1f5f9;
+  font-size: 0.78rem;
+  color: var(--finos-text);
 }
 
 .finos-app-route-foot p {
-  font-size: 0.69rem;
-  color: var(--finos-text-dim);
+  font-size: 0.7rem;
+  color: var(--finos-text-muted);
   margin-top: 0.1rem;
 }
 
@@ -1685,13 +1873,13 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 9px;
-  background: #192133;
-  border: 1px solid #2a344d;
-  color: #e2e8f0;
-  font-size: 0.72rem;
-  font-weight: 600;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  background: var(--paytm-cyan-tint);
+  border: 1px solid var(--surface-info-border, #bae9fb);
+  color: var(--surface-info-text, #002e6e);
+  font-size: 0.73rem;
+  font-weight: 700;
   text-decoration: none;
   flex-shrink: 0;
 }

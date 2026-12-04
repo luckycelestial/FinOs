@@ -177,39 +177,39 @@ export default function QRScanner({
                       {/* Outer Frame */}
                       <rect width="100" height="100" fill="#ffffff" rx="8" />
                       {/* Top-Left Finder */}
-                      <rect x="10" y="10" width="24" height="24" fill="#1e293b" rx="4" />
+                      <rect x="10" y="10" width="24" height="24" fill="#002e6e" rx="4" />
                       <rect x="14" y="14" width="16" height="16" fill="#ffffff" rx="2" />
-                      <rect x="18" y="18" width="8" height="8" fill="#10b981" rx="1" />
+                      <rect x="18" y="18" width="8" height="8" fill="#00b9f1" rx="1" />
                       
                       {/* Top-Right Finder */}
-                      <rect x="66" y="10" width="24" height="24" fill="#1e293b" rx="4" />
+                      <rect x="66" y="10" width="24" height="24" fill="#002e6e" rx="4" />
                       <rect x="70" y="14" width="16" height="16" fill="#ffffff" rx="2" />
-                      <rect x="74" y="18" width="8" height="8" fill="#10b981" rx="1" />
+                      <rect x="74" y="18" width="8" height="8" fill="#00b9f1" rx="1" />
                       
                       {/* Bottom-Left Finder */}
-                      <rect x="10" y="66" width="24" height="24" fill="#1e293b" rx="4" />
+                      <rect x="10" y="66" width="24" height="24" fill="#002e6e" rx="4" />
                       <rect x="14" y="70" width="16" height="16" fill="#ffffff" rx="2" />
-                      <rect x="18" y="74" width="8" height="8" fill="#10b981" rx="1" />
+                      <rect x="18" y="74" width="8" height="8" fill="#00b9f1" rx="1" />
                       
                       {/* Data dots pattern */}
-                      <rect x="40" y="12" width="6" height="6" fill="#1e293b" />
-                      <rect x="50" y="12" width="6" height="6" fill="#1e293b" />
-                      <rect x="42" y="24" width="6" height="6" fill="#1e293b" />
-                      <rect x="52" y="24" width="6" height="6" fill="#1e293b" />
-                      <rect x="12" y="42" width="6" height="6" fill="#1e293b" />
-                      <rect x="24" y="42" width="6" height="6" fill="#1e293b" />
-                      <rect x="12" y="52" width="6" height="6" fill="#1e293b" />
-                      <rect x="24" y="52" width="6" height="6" fill="#1e293b" />
-                      <rect x="38" y="38" width="24" height="24" fill="#0f172a" rx="4" />
-                      <circle cx="50" cy="50" r="7" fill="#10b981" />
-                      <rect x="68" y="42" width="6" height="6" fill="#1e293b" />
-                      <rect x="80" y="42" width="6" height="6" fill="#1e293b" />
-                      <rect x="72" y="54" width="6" height="6" fill="#1e293b" />
-                      <rect x="40" y="70" width="6" height="6" fill="#1e293b" />
-                      <rect x="52" y="70" width="6" height="6" fill="#1e293b" />
-                      <rect x="44" y="82" width="6" height="6" fill="#1e293b" />
-                      <rect x="70" y="74" width="6" height="6" fill="#1e293b" />
-                      <rect x="82" y="82" width="6" height="6" fill="#1e293b" />
+                      <rect x="40" y="12" width="6" height="6" fill="#002e6e" />
+                      <rect x="50" y="12" width="6" height="6" fill="#002e6e" />
+                      <rect x="42" y="24" width="6" height="6" fill="#002e6e" />
+                      <rect x="52" y="24" width="6" height="6" fill="#002e6e" />
+                      <rect x="12" y="42" width="6" height="6" fill="#002e6e" />
+                      <rect x="24" y="42" width="6" height="6" fill="#002e6e" />
+                      <rect x="12" y="52" width="6" height="6" fill="#002e6e" />
+                      <rect x="24" y="52" width="6" height="6" fill="#002e6e" />
+                      <rect x="38" y="38" width="24" height="24" fill="#002e6e" rx="4" />
+                      <circle cx="50" cy="50" r="7" fill="#00b9f1" />
+                      <rect x="68" y="42" width="6" height="6" fill="#002e6e" />
+                      <rect x="80" y="42" width="6" height="6" fill="#002e6e" />
+                      <rect x="72" y="54" width="6" height="6" fill="#002e6e" />
+                      <rect x="40" y="70" width="6" height="6" fill="#002e6e" />
+                      <rect x="52" y="70" width="6" height="6" fill="#002e6e" />
+                      <rect x="44" y="82" width="6" height="6" fill="#002e6e" />
+                      <rect x="70" y="74" width="6" height="6" fill="#002e6e" />
+                      <rect x="82" y="82" width="6" height="6" fill="#002e6e" />
                     </svg>
                   </div>
                   <div className="qr-preview-badge">

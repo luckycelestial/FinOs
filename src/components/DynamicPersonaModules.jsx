@@ -425,7 +425,7 @@ export default function DynamicPersonaModules({
               <div key={emi.id} className="finos-sub-item finos-row-between">
                 <div>
                   <div className="finos-item-title">{emi.title}</div>
-                  <div className="finos-item-meta" style={{ color: '#fbbf24' }}>
+                  <div className="finos-item-meta" style={{ color: 'var(--surface-warn-text)', fontWeight: 600 }}>
                     {emi.dueIn} • ₹{formatINR(emi.amount)}
                   </div>
                 </div>
