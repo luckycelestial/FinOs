@@ -22,17 +22,30 @@ import SpaceInsightsAndHistory from './SpaceInsightsAndHistory';
 
 function ScreenHeader({ title, subtitle, onBack, badge }) {
   return (
-    <div className="oled-flow-header" style={{ paddingBottom: '0.2rem' }}>
+    <div className="oled-flow-header">
       <button type="button" className="oled-back-btn" onClick={onBack} aria-label="Back">
-        <ArrowLeft size={20} />
+        <ArrowLeft size={19} />
       </button>
       <div className="oled-header-text">
         <span className="oled-header-title">{title}</span>
         {subtitle && <span className="oled-header-sub">{subtitle}</span>}
       </div>
       {badge && (
-        <span className="finos-mini-cap-btn" style={{ fontSize: '0.68rem' }}>
-          <Database size={11} style={{ color: '#34d399' }} />
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '3px 9px',
+            borderRadius: '9999px',
+            background: 'rgba(0, 185, 241, 0.18)',
+            border: '1px solid rgba(0, 185, 241, 0.45)',
+            color: '#7ee8ff',
+            fontSize: '0.68rem',
+            fontWeight: 700
+          }}
+        >
+          <Database size={11} style={{ color: '#00b9f1' }} />
           <span>{badge}</span>
         </span>
       )}
@@ -81,11 +94,11 @@ export function PersonalScreen({
           onClick={onOpenSavings}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <PiggyBank size={20} style={{ color: '#34d399' }} />
-            <ChevronRight size={15} style={{ color: '#71717a' }} />
+            <PiggyBank size={20} style={{ color: '#00b976' }} />
+            <ChevronRight size={15} style={{ color: 'var(--finos-text-muted)' }} />
           </div>
-          <strong style={{ fontSize: '0.88rem', color: '#ffffff' }}>Savings</strong>
-          <span style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>Goals &amp; Emergency</span>
+          <strong style={{ fontSize: '0.9rem', color: 'var(--finos-text)' }}>Savings</strong>
+          <span style={{ fontSize: '0.73rem', color: 'var(--finos-text-muted)' }}>Goals &amp; Emergency</span>
         </button>
 
         <button
@@ -95,11 +108,11 @@ export function PersonalScreen({
           onClick={onOpenInvestments}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <TrendingUp size={20} style={{ color: '#38bdf8' }} />
-            <ChevronRight size={15} style={{ color: '#71717a' }} />
+            <TrendingUp size={20} style={{ color: '#00b9f1' }} />
+            <ChevronRight size={15} style={{ color: 'var(--finos-text-muted)' }} />
           </div>
-          <strong style={{ fontSize: '0.88rem', color: '#ffffff' }}>Investments</strong>
-          <span style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>SIPs &amp; Portfolio</span>
+          <strong style={{ fontSize: '0.9rem', color: 'var(--finos-text)' }}>Investments</strong>
+          <span style={{ fontSize: '0.73rem', color: 'var(--finos-text-muted)' }}>SIPs &amp; Portfolio</span>
         </button>
       </div>
 
@@ -158,11 +171,11 @@ export function SavingsScreen({
       <div className="finos-module-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <span className="finos-item-meta">Liquid Balance Available</span>
-          <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.5rem', fontWeight: 800, color: '#ffffff' }}>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--finos-text)' }}>
             ₹{formatINR(balance)}
           </div>
         </div>
-        <Wallet size={24} style={{ color: '#34d399' }} />
+        <Wallet size={24} style={{ color: '#00b976' }} />
       </div>
 
       <DynamicPersonaModules
@@ -213,11 +226,11 @@ export function InvestmentsScreen({
       <div className="finos-module-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <span className="finos-item-meta">Portfolio Value ({invMod?.data?.gainPercent || '+14.2%'})</span>
-          <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.5rem', fontWeight: 800, color: '#34d399' }}>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#00b976' }}>
             ₹{formatINR(totalValue)}
           </div>
         </div>
-        <TrendingUp size={24} style={{ color: '#38bdf8' }} />
+        <TrendingUp size={24} style={{ color: '#00b9f1' }} />
       </div>
 
       <DynamicPersonaModules
@@ -320,26 +333,26 @@ export function FamilyGraphScreen({
       />
 
       {/* Visual SVG Neo4j Relationship Graph */}
-      <div className="finos-module-card" style={{ padding: '0.8rem' }}>
+      <div className="finos-module-card" style={{ padding: '0.85rem' }}>
         <svg viewBox="0 0 320 155" style={{ width: '100%', height: 'auto', display: 'block' }}>
           {members.slice(0, 4).map((m, idx) => {
             const total = Math.min(4, members.length);
             const x = total === 1 ? 160 : 48 + (idx * 224) / (total - 1);
             return (
               <g key={m.id}>
-                <line x1="160" y1="36" x2={x} y2="112" stroke="#6d28d9" strokeWidth="1.8" />
-                <text x={(160 + x) / 2} y="70" fill="#a1a1aa" fontSize="8" textAnchor="middle">
+                <line x1="160" y1="36" x2={x} y2="112" stroke="#00b9f1" strokeWidth="1.8" />
+                <text x={(160 + x) / 2} y="70" fill="var(--finos-text-muted)" fontSize="8" fontWeight="600" textAnchor="middle">
                   {m.relationship.toUpperCase()}
                 </text>
-                <circle cx={x} cy="112" r="20" fill="#18181c" stroke={m.ageGroup === 'below_18' ? '#f59e0b' : '#34d399'} strokeWidth="2" />
-                <text x={x} y="115" fill="#ffffff" fontSize="9.5" fontWeight="700" textAnchor="middle">
+                <circle cx={x} cy="112" r="20" fill="var(--finos-card)" stroke={m.ageGroup === 'below_18' ? '#f59e0b' : '#00b976'} strokeWidth="2.2" />
+                <text x={x} y="115" fill="var(--finos-text)" fontSize="9.5" fontWeight="700" textAnchor="middle">
                   {m.name.slice(0, 7)}
                 </text>
               </g>
             );
           })}
-          <circle cx="160" cy="36" r="22" fill="#6d28d9" />
-          <text x="160" y="40" fill="#ffffff" fontSize="10" fontWeight="800" textAnchor="middle">
+          <circle cx="160" cy="36" r="22" fill="#002e6e" />
+          <text x="160" y="40" fill="#ffffff" fontSize="10" fontWeight="700" textAnchor="middle">
             {rootName.slice(0, 8)}
           </text>
         </svg>
@@ -395,7 +408,7 @@ export function FamilyGraphScreen({
 
       {!isBelow18 && (
         <form className="finos-module-card finos-inline-add" onSubmit={handleAdd}>
-          <strong style={{ fontSize: '0.82rem', color: '#ffffff' }}>Add Family Node (Neo4j)</strong>
+          <strong style={{ fontSize: '0.84rem', color: 'var(--finos-text)' }}>Add Family Node (Neo4j)</strong>
           <input
             type="text"
             className="oled-text-input"
@@ -531,15 +544,15 @@ export function BusinessGraphScreen({
       />
 
       {/* Visual Neo4j Suppliers -> Business -> Customers Graph */}
-      <div className="finos-module-card" style={{ padding: '0.8rem' }}>
+      <div className="finos-module-card" style={{ padding: '0.85rem' }}>
         <svg viewBox="0 0 320 140" style={{ width: '100%', height: 'auto', display: 'block' }}>
           {suppliers.slice(0, 3).map((s, i) => {
             const y = 26 + i * 44;
             return (
               <g key={s.id}>
-                <line x1="68" y1={y} x2="140" y2="70" stroke="#f59e0b" strokeWidth="1.6" />
-                <rect x="6" y={y - 14} width="64" height="28" rx="8" fill="#18181c" stroke="#f59e0b" strokeWidth="1.5" />
-                <text x="38" y={y + 3} fill="#ffffff" fontSize="8" fontWeight="600" textAnchor="middle">
+                <line x1="68" y1={y} x2="140" y2="70" stroke="#f59e0b" strokeWidth="1.8" />
+                <rect x="6" y={y - 14} width="64" height="28" rx="8" fill="var(--finos-card)" stroke="#f59e0b" strokeWidth="1.6" />
+                <text x="38" y={y + 3} fill="var(--finos-text)" fontSize="8" fontWeight="600" textAnchor="middle">
                   {s.name.slice(0, 9)}
                 </text>
               </g>
@@ -549,16 +562,16 @@ export function BusinessGraphScreen({
             const y = 26 + i * 44;
             return (
               <g key={c.id}>
-                <line x1="180" y1="70" x2="252" y2={y} stroke="#22c55e" strokeWidth="1.6" />
-                <rect x="250" y={y - 14} width="64" height="28" rx="8" fill="#18181c" stroke="#22c55e" strokeWidth="1.5" />
-                <text x="282" y={y + 3} fill="#ffffff" fontSize="8" fontWeight="600" textAnchor="middle">
+                <line x1="180" y1="70" x2="252" y2={y} stroke="#00b976" strokeWidth="1.8" />
+                <rect x="250" y={y - 14} width="64" height="28" rx="8" fill="var(--finos-card)" stroke="#00b976" strokeWidth="1.6" />
+                <text x="282" y={y + 3} fill="var(--finos-text)" fontSize="8" fontWeight="600" textAnchor="middle">
                   {c.name.slice(0, 9)}
                 </text>
               </g>
             );
           })}
-          <circle cx="160" cy="70" r="24" fill="#0891b2" />
-          <text x="160" y="73" fill="#ffffff" fontSize="8.5" fontWeight="800" textAnchor="middle">
+          <circle cx="160" cy="70" r="24" fill="#002e6e" stroke="#00b9f1" strokeWidth="2" />
+          <text x="160" y="73" fill="#ffffff" fontSize="8.5" fontWeight="700" textAnchor="middle">
             BUSINESS
           </text>
         </svg>
@@ -610,7 +623,7 @@ export function BusinessGraphScreen({
                     <ArrowUpRight size={12} />
                   </button>
                 ) : (
-                  <CheckCircle2 size={16} style={{ color: '#34d399' }} />
+                  <CheckCircle2 size={16} style={{ color: '#00b976' }} />
                 )}
               </div>
             ))}
@@ -633,7 +646,7 @@ export function BusinessGraphScreen({
                     <span>Collect ₹{formatINR(c.amount)}</span>
                   </button>
                 ) : (
-                  <CheckCircle2 size={16} style={{ color: '#34d399' }} />
+                  <CheckCircle2 size={16} style={{ color: '#00b976' }} />
                 )}
               </div>
             ))}
@@ -642,7 +655,7 @@ export function BusinessGraphScreen({
 
       {/* Add Supplier or Customer to Neo4j */}
       <form className="finos-module-card finos-inline-add" onSubmit={handleAddParty}>
-        <strong style={{ fontSize: '0.82rem', color: '#ffffff' }}>Add Supplier / Customer (Neo4j)</strong>
+        <strong style={{ fontSize: '0.84rem', color: 'var(--finos-text)' }}>Add Supplier / Customer (Neo4j)</strong>
         <div className="finos-inline-row2" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <select value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="supplier">Supplier (Payable)</option>

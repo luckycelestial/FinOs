@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Volume2,
   VolumeX,
-  HelpCircle,
+  Bell,
   Home,
   ScanLine,
   Wallet,
@@ -13,7 +13,11 @@ import {
   User,
   QrCode,
   CheckCircle2,
-  RotateCw
+  RotateCw,
+  Sun,
+  Moon,
+  Copy,
+  Check
 } from 'lucide-react';
 import {
   PERSONA_CONFIGS,
@@ -60,6 +64,7 @@ import TransactionHistoryModal from './TransactionHistoryModal';
 const STORAGE_KEY_LEDGERS = 'finos_profile_ledgers_v3';
 const STORAGE_KEY_STUDENT_PROFILE = 'finos_active_student_profile_v1';
 const STORAGE_KEY_ONBOARDED_USER = 'finos_onboarded_user_v1';
+const STORAGE_KEY_THEME = 'finos_theme_v1';
 
 const NAMED_PERSONA_PATHS = {
   '/ramesh': {
@@ -238,7 +243,15 @@ export default function MockPayment() {
 
   // Presentation & Modal Controls
   const [isMuted, setIsMuted] = useState(false);
-  const [isFlipped, setIsFlipped] = useState(() => localStorage.getItem('finos_upside_down') === '1');
+  const [isFlipped, setIsFlipped] = useState(() => {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem('finos_upside_down') === '1';
+  });
+  const [themeMode, setThemeMode] = useState(() => {
+    if (typeof localStorage === 'undefined') return 'light';
+    return localStorage.getItem(STORAGE_KEY_THEME) === 'dark' ? 'dark' : 'light';
+  });
+  const [upiCopied, setUpiCopied] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isReceiveOpen, setIsReceiveOpen] = useState(false);
   const [isSecurityOpen, setIsSecurityOpen] = useState(false);
@@ -1575,11 +1588,30 @@ export default function MockPayment() {
     '--persona-accent-soft': personaConfig.theme.accentSoft,
     '--persona-accent-border': personaConfig.theme.accentBorder,
     '--persona-hero': personaConfig.theme.heroGradient,
-    '--persona-glow': personaConfig.theme.glow,
-    '--primary': personaConfig.theme.accent,
-    '--primary-hover': personaConfig.theme.accentStrong,
-    '--primary-glow': personaConfig.theme.glow
+    '--persona-glow': personaConfig.theme.glow
   };
+
+  const toggleThemeMode = () => {
+    soundFx.playKeypadClick();
+    setThemeMode((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY_THEME, next);
+      }
+      return next;
+    });
+  };
+
+  const handleCopyHeaderUpi = () => {
+    soundFx.playKeypadClick();
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(effectivePayerProfile.upiId || '');
+    }
+    setUpiCopied(true);
+    setTimeout(() => setUpiCopied(false), 1800);
+  };
+
+  const hasPendingApprovals = approvals.some((a) => a.status === 'pending');
 
   const initialRupees =
     activeProfileId.startsWith('student') && STUDENT_DEMO_PROFILES[activeProfileId]
@@ -1598,7 +1630,11 @@ export default function MockPayment() {
     dashboard?.pinnedFeatures || backendProfile?.intent?.pinnedFeatures || [];
 
   return (
-    <div className={`finos-app-viewport ${isFlipped ? 'is-flipped' : ''}`} style={themeStyle}>
+    <div
+      className={`finos-app-viewport ${isFlipped ? 'is-flipped' : ''}`}
+      data-theme={themeMode}
+      style={themeStyle}
+    >
       {/* Main Mobile-First FinOS Viewport */}
       <main className="finos-main-stage">
         <div className="finos-device phone-frame-mode">
@@ -1708,7 +1744,7 @@ export default function MockPayment() {
 
                 {paymentStep === 'idle' && !workspaceScreen && (
                   <>
-                    <div className="finos-app-header">
+                    <div className={`finos-app-header ${navTab === 'profile' ? 'subpage-header' : ''}`}>
                       <div className="finos-mode-title-group">
                         <button
                           type="button"
@@ -1721,16 +1757,31 @@ export default function MockPayment() {
                             <QrCode size={9} />
                           </span>
                         </button>
-                        <div>
+                        <div style={{ minWidth: 0 }}>
                           <h1 className="finos-mode-title">
                             {navTab === 'profile' ? 'Profile & Controls' : 'FinOS'}
                           </h1>
-                          <span className="finos-mode-sub-tiny">
-                            {onboardedUser.name || effectivePayerProfile.name}
-                          </span>
+                          <button
+                            type="button"
+                            className="finos-upi-pill-btn"
+                            onClick={handleCopyHeaderUpi}
+                            title="Copy Demo UPI ID"
+                          >
+                            <span>{effectivePayerProfile.upiId}</span>
+                            {upiCopied ? <Check size={11} /> : <Copy size={11} />}
+                          </button>
                         </div>
                       </div>
                       <div className="finos-app-header-icons">
+                        <button
+                          type="button"
+                          className="finos-icon-circle-btn"
+                          onClick={toggleThemeMode}
+                          title={themeMode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+                          aria-label="Toggle color theme"
+                        >
+                          {themeMode === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+                        </button>
                         <button
                           type="button"
                           className={`finos-icon-circle-btn ${isFlipped ? 'active' : ''}`}
@@ -1738,7 +1789,7 @@ export default function MockPayment() {
                           aria-pressed={isFlipped}
                           title={isFlipped ? 'Restore Normal Orientation' : 'Flip 180° for Charging Stand'}
                         >
-                          <RotateCw size={15} />
+                          <RotateCw size={14} />
                         </button>
                         <button
                           type="button"
@@ -1746,7 +1797,7 @@ export default function MockPayment() {
                           onClick={toggleMute}
                           title={isMuted ? 'Unmute Sounds' : 'Mute Sounds'}
                         >
-                          {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                          {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                         </button>
                         <button
                           type="button"
@@ -1757,7 +1808,7 @@ export default function MockPayment() {
                           }}
                           title="Settings & Profile"
                         >
-                          <Settings size={15} />
+                          <Settings size={14} />
                         </button>
                         <button
                           type="button"
@@ -1765,7 +1816,8 @@ export default function MockPayment() {
                           onClick={() => setIsSecurityOpen(true)}
                           title="Security & App Controls"
                         >
-                          <HelpCircle size={16} />
+                          <Bell size={14} />
+                          {hasPendingApprovals && <span className="finos-unread-dot" />}
                         </button>
                       </div>
                     </div>
@@ -1801,6 +1853,8 @@ export default function MockPayment() {
                         enabledSpaces={enabledSpaces}
                         onQuickAction={handleQuickAction}
                         onStartScan={handleStartScan}
+                        onSelectMerchant={handleSelectMerchant}
+                        onOpenReceive={() => setIsReceiveOpen(true)}
                         onOpenInsights={() => setNavTab('insights')}
                         onOpenSpace={(space) => setWorkspaceScreen(space)}
                         onTriggerPayment={handleTriggerModulePayment}
@@ -1917,6 +1971,7 @@ export default function MockPayment() {
                 <span className="finos-nav-qr-circle">
                   <ScanLine size={20} />
                 </span>
+                <span>Scan QR</span>
               </button>
 
               {enabledSpaces.family && (
@@ -2032,7 +2087,7 @@ export default function MockPayment() {
 
       {toastMsg && (
         <div className="finos-toast" role="status">
-          <CheckCircle2 size={15} style={{ color: personaConfig.theme.accent }} />
+          <CheckCircle2 size={15} style={{ color: '#00b9f1' }} />
           <span>{toastMsg}</span>
         </div>
       )}

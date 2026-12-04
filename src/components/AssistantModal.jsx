@@ -84,7 +84,7 @@ export default function AssistantModal({ isOpen, onClose, profileId, personaConf
       >
         <div className="modal-header">
           <div className="modal-title-row">
-            <Bot size={20} style={{ color: personaConfig.theme.accent }} />
+            <Bot size={20} style={{ color: '#00b9f1' }} />
             <div>
               <h3>FinOS Financial Assistant</h3>
               <p className="modal-subtitle">
@@ -140,13 +140,13 @@ export default function AssistantModal({ isOpen, onClose, profileId, personaConf
                     ? {
                         alignSelf: 'flex-end',
                         maxWidth: '85%',
-                        background: personaConfig.theme.accentSoft,
-                        borderColor: personaConfig.theme.accentBorder
+                        background: 'var(--brand-tint)',
+                        borderColor: 'var(--surface-info-border)'
                       }
                     : { alignSelf: 'flex-start', maxWidth: '94%' }
                 }
               >
-                <div style={{ fontSize: '0.8rem', color: '#f8fafc', lineHeight: 1.45 }}>
+                <div style={{ fontSize: '0.82rem', color: 'var(--finos-text)', lineHeight: 1.45 }}>
                   {m.text}
                 </div>
                 {m.toolsUsed?.length > 0 && (

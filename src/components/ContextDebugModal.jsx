@@ -22,12 +22,12 @@ export default function ContextDebugModal({
       <div className="modal-sheet-container" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title-row">
-            <SlidersHorizontal size={19} className="modal-title-icon" style={{ color: personaConfig.theme.accent }} />
+            <SlidersHorizontal size={19} className="modal-title-icon" style={{ color: '#00b9f1' }} />
             <div>
               <h3>Context Engine Inspector</h3>
               <p className="modal-subtitle">
                 Profile: <span className="mono-text">{dashboard?.profileId}</span> • Source:{' '}
-                <strong style={{ color: source === 'backend' ? '#34d399' : '#fbbf24' }}>
+                <strong style={{ color: source === 'backend' ? 'var(--surface-success-text)' : 'var(--surface-warn-text)' }}>
                   {source === 'backend' ? 'Backend Context Engine' : 'Local Fallback'}
                 </strong>
               </p>
@@ -65,13 +65,13 @@ export default function ContextDebugModal({
                       {featureId}
                     </span>
                     {info.mandatory && (
-                      <span className="finos-item-meta" style={{ marginLeft: 8, color: '#34d399' }}>
+                      <span className="finos-item-meta" style={{ marginLeft: 8, color: 'var(--surface-success-text)', fontWeight: 700 }}>
                         Mandatory
                       </span>
                     )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                    <span className="finos-item-amount" style={{ color: personaConfig.theme.accent }}>
+                    <span className="finos-item-amount" style={{ color: '#00b9f1' }}>
                       {info.score.toFixed(1)}
                     </span>
                     {!info.mandatory && (
@@ -102,7 +102,7 @@ export default function ContextDebugModal({
                   <div className="finos-item-meta">Goal: {info.components.goalRelevance}</div>
                 </div>
 
-                <p className="finos-item-meta" style={{ color: '#cbd5e1', lineHeight: 1.35 }}>
+                <p className="finos-item-meta" style={{ color: 'var(--finos-text)', lineHeight: 1.35 }}>
                   {info.reason}
                 </p>
               </div>

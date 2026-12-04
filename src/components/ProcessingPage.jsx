@@ -52,7 +52,7 @@ export default function ProcessingPage({ paymentData, onComplete }) {
           <div className="loader-ring ring-middle" />
           <div className="loader-ring ring-inner" />
           <div className="loader-center-icon">
-            <ShieldCheck size={34} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+            <ShieldCheck size={34} style={{ color: '#002e6e' }} />
           </div>
         </div>
 

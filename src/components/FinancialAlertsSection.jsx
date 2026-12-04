@@ -30,7 +30,7 @@ export default function FinancialAlertsSection({ profileId, personaConfig, refre
     <section className="finos-module-card" id="finos-alerts-section">
       <div className="finos-module-header">
         <div className="finos-module-title-wrap">
-          <div className="finos-module-icon" style={{ background: '#291e0b', color: '#fbbf24' }}>
+          <div className="finos-module-icon" style={{ background: 'var(--surface-warn-bg)', color: 'var(--surface-warn-text)' }}>
             <ShieldAlert size={16} />
           </div>
           <div>
@@ -50,8 +50,8 @@ export default function FinancialAlertsSection({ profileId, personaConfig, refre
         <div className="finos-sub-item finos-item-meta">{data.disclaimer}</div>
       ) : data.alerts.length === 0 ? (
         <div className="finos-sub-item finos-row-between">
-          <span className="finos-item-meta" style={{ color: '#34d399', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Sparkles size={14} style={{ color: personaConfig.theme.accent }} />
+          <span className="finos-item-meta" style={{ color: 'var(--surface-success-text)', display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
+            <Sparkles size={14} style={{ color: '#00b9f1' }} />
             No unusual spending spikes or duplicate charges detected.
           </span>
         </div>
@@ -63,17 +63,17 @@ export default function FinancialAlertsSection({ profileId, personaConfig, refre
               className="finos-sub-item"
               style={
                 alert.severity === 'warning'
-                  ? { background: '#291e0b', borderColor: '#593e12' }
+                  ? { background: 'var(--surface-warn-bg)', borderColor: 'var(--surface-warn-border)' }
                   : undefined
               }
             >
               <div className="finos-row-between" style={{ marginBottom: 3 }}>
-                <span className="finos-item-title" style={{ color: alert.severity === 'warning' ? '#fbbf24' : '#f8fafc' }}>
+                <span className="finos-item-title" style={{ color: alert.severity === 'warning' ? 'var(--surface-warn-text)' : 'var(--finos-text)' }}>
                   {alert.title}
                 </span>
                 <span className="finos-status-tag pending">{alert.metric}</span>
               </div>
-              <p className="finos-item-meta" style={{ color: '#cbd5e1', lineHeight: 1.4 }}>
+              <p className="finos-item-meta" style={{ color: 'var(--finos-text)', lineHeight: 1.4 }}>
                 {alert.message}
               </p>
               <div className="finos-item-meta" style={{ fontSize: '0.64rem', marginTop: 4 }}>

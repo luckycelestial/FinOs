@@ -27,7 +27,7 @@ export default function ReceiveMoneyModal({
       <div className="modal-sheet-container oled-modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title-row">
-            <QrCode size={20} style={{ color: personaConfig.theme.accent }} />
+            <QrCode size={20} style={{ color: '#00b9f1' }} />
             <div>
               <h3>My UPI QR Code</h3>
               <p className="modal-subtitle">{personaConfig.profile.name}</p>
@@ -67,8 +67,8 @@ export default function ReceiveMoneyModal({
               type="button"
               className={`quick-chip-btn ${incomingAmount === amt ? 'active' : ''}`}
               style={{
-                borderColor: incomingAmount === amt ? personaConfig.theme.accent : undefined,
-                background: incomingAmount === amt ? personaConfig.theme.accentSoft : undefined,
+                borderColor: incomingAmount === amt ? '#00b9f1' : undefined,
+                background: incomingAmount === amt ? '#00b9f1' : undefined,
                 color: incomingAmount === amt ? '#ffffff' : undefined
               }}
               onClick={() => setIncomingAmount(amt)}

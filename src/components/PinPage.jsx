@@ -131,12 +131,12 @@ export default function PinPage({
       {/* Compact Receiver & Amount Strip */}
       <div className="oled-pin-summary">
         <div>
-          <span className="oled-header-sub">Paying to</span>
-          <strong style={{ display: 'block', fontSize: '0.88rem', color: '#ffffff' }}>
+          <span className="finos-item-meta" style={{ display: 'block' }}>Paying to</span>
+          <strong style={{ display: 'block', fontSize: '0.9rem', color: 'var(--finos-text)' }}>
             {paymentData.merchant.name}
           </strong>
         </div>
-        <strong style={{ fontSize: '1.15rem', color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>
+        <strong style={{ fontSize: '1.15rem', color: 'var(--brand-accent)', fontVariantNumeric: 'tabular-nums' }}>
           ₹{formatINR(paymentData.amount)}
         </strong>
       </div>
@@ -144,7 +144,7 @@ export default function PinPage({
       {/* PIN Entry Display Area */}
       <div className={`pin-display-wrapper ${isShaking ? 'shake-animation' : ''}`}>
         <div className="pin-prompt-row">
-          <Lock size={14} style={{ color: '#a1a1aa' }} />
+          <Lock size={14} style={{ color: '#00b9f1' }} />
           <h3 className="pin-prompt-title">ENTER 4-DIGIT UPI PIN</h3>
         </div>
 
@@ -180,7 +180,7 @@ export default function PinPage({
 
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.35rem' }}>
           <button type="button" className="finos-mini-cap-btn" onClick={handleAutoFillDemoPin}>
-            <Sparkles size={12} style={{ color: 'var(--persona-accent, #8b5cf6)' }} />
+            <Sparkles size={12} style={{ color: '#00b9f1' }} />
             <span>Use Demo PIN 1234</span>
           </button>
         </div>
