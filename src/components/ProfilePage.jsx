@@ -95,34 +95,14 @@ export function ProfilePage({
     }
   };
 
-  const handleControlModeSwitch = (nextMode) => {
-    setControlMode(nextMode);
-    const nextFamily = nextMode === 'parental_controlled' ? [] : familyMembers;
-    if (nextMode === 'parental_controlled') {
-      setFamilyMembers([]);
-    }
-    persistUpdate(
-      {
-        controlMode: nextMode,
-        approvalThreshold: Number(approvalThreshold) || 500,
-        familyMembers: nextFamily
-      },
-      nextMode === 'parental_controlled'
-        ? 'Switched to Below 18 (Parental Controlled)'
-        : 'Switched to Above 18 (Own Controlled)'
-    );
-  };
-
   const handleSaveIdentity = (e) => {
     e.preventDefault();
     persistUpdate(
       {
         displayName: displayName.trim() || personaConfig?.profile?.name,
-        occupation: occupation.trim(),
-        controlMode,
-        approvalThreshold: Number(approvalThreshold) || 500
+        occupation: occupation.trim()
       },
-      'Profile settings saved'
+      'Profile identity saved'
     );
   };
 
@@ -205,67 +185,49 @@ export function ProfilePage({
         </div>
       </section>
 
-      {/* Age & Governance Mode Switch */}
+      {/* Fixed Age & Governance Status (Read-Only) */}
       <section className="finos-profile-card">
         <div className="finos-profile-section-head">
           <ShieldCheck size={16} />
           <div>
-            <h3>Account Control & Age Mode</h3>
-            <p>Choose whether spending & modules are guardian-locked or self-managed</p>
+            <h3>Account Age &amp; Governance</h3>
+            <p>Verified account age tier is locked and cannot be changed</p>
           </div>
         </div>
 
-        <div className="finos-governance-grid">
-          <button
-            type="button"
-            className={`finos-gov-option ${isParentalControlled ? 'active' : ''}`}
-            onClick={() => handleControlModeSwitch('parental_controlled')}
-            disabled={saving}
-          >
-            <div className="finos-gov-icon">
-              <Lock size={16} />
-            </div>
-            <div className="finos-gov-copy">
-              <strong>Below 18</strong>
-              <span>Parental Controlled</span>
-              <small>Approval guardrail & supervised limits</small>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className={`finos-gov-option ${!isParentalControlled ? 'active' : ''}`}
-            onClick={() => handleControlModeSwitch('own_controlled')}
-            disabled={saving}
-          >
-            <div className="finos-gov-icon">
-              <UserCheck size={16} />
-            </div>
-            <div className="finos-gov-copy">
-              <strong>Above 18</strong>
-              <span>Own Controlled</span>
-              <small>Full modules, family & goals control</small>
-            </div>
-          </button>
+        <div className="finos-gov-option active" style={{ width: '100%' }}>
+          <div className="finos-gov-icon">
+            {isParentalControlled ? <Lock size={16} /> : <UserCheck size={16} />}
+          </div>
+          <div className="finos-gov-copy">
+            <strong>{isParentalControlled ? 'Below 18' : 'Above 18'}</strong>
+            <span>
+              {isParentalControlled
+                ? 'Parental Controlled · Locked'
+                : 'Own Controlled · Fixed Adult Tier'}
+            </span>
+            <small>
+              {isParentalControlled
+                ? 'Guardian approval rules apply; family & age settings are restricted.'
+                : 'Full self-control over features, family members & custom financial goals.'}
+            </small>
+          </div>
         </div>
 
         {isParentalControlled ? (
           <div className="finos-guardian-box">
             <div className="finos-guardian-row">
               <div>
-                <strong>Guardian Oversight Active</strong>
-                <p>Payments exceeding ₹{approvalThreshold} trigger mandatory parent approval during preflight.</p>
+                <strong>Guardian Oversight Active (Locked)</strong>
+                <p>
+                  Payments above ₹{approvalThreshold} trigger mandatory parent approval during preflight.
+                </p>
               </div>
-              <div className="finos-threshold-wrap">
-                <label htmlFor="approval-threshold-input">Limit (₹)</label>
-                <input
-                  id="approval-threshold-input"
-                  type="number"
-                  min={50}
-                  max={50000}
-                  value={approvalThreshold}
-                  onChange={(e) => setApprovalThreshold(e.target.value)}
-                />
+              <div className="finos-threshold-wrap" style={{ textAlign: 'right' }}>
+                <label>Limit</label>
+                <strong style={{ fontSize: '0.85rem', color: '#f8fafc' }}>
+                  ₹{approvalThreshold}
+                </strong>
               </div>
             </div>
           </div>
@@ -320,7 +282,7 @@ export function ProfilePage({
           <div className="finos-locked-notice">
             <Lock size={15} />
             <span>
-              Switch to <strong>Above 18 (Own Controlled)</strong> to add spouse, children, or dependent allowances.
+              Available only on <strong>Above 18 (Own Controlled)</strong> accounts.
             </span>
           </div>
         ) : (

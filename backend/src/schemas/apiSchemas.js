@@ -12,6 +12,7 @@ export const txnParamsSchema = z.object({
 
 export const updateProfileSettingsSchema = z.object({
   displayName: z.string().min(1).max(80).optional(),
+  ageGroup: z.enum(['below_18', 'above_18']).optional(),
   controlMode: z.enum(['parental_controlled', 'own_controlled']).optional(),
   occupation: z.string().max(80).optional(),
   responsibilities: z.array(z.string().max(80)).max(12).optional(),

@@ -14,27 +14,55 @@ async function startTestServer() {
   };
 }
 
-test('Profile settings manage Below 18 (Parental Controlled) vs Above 18 (Own Controlled)', async () => {
+test('Age group & controlMode are immutable; Below 18 locks parental controls and Above 18 allows family & goals', async () => {
   const srv = await startTestServer();
 
   try {
-    // Verify route alias resolution for student
+    // 1. Verify route alias resolution for student & teen
     const aliasRes = await fetch(`${srv.baseUrl}/profiles/student`);
     assert.equal(aliasRes.status, 200);
     const aliasBody = await aliasRes.json();
     assert.equal(aliasBody.profile.profileId, 'student_hostel');
+    assert.equal(aliasBody.profile.identity.ageGroup, 'above_18');
 
-    // Switch student profile to Below 18 (Parental Controlled) with Rs 500 guardrail
-    const under18Res = await fetch(`${srv.baseUrl}/profiles/student/settings`, {
+    const teenRes = await fetch(`${srv.baseUrl}/profiles/teen`);
+    assert.equal(teenRes.status, 200);
+    const teenBody = await teenRes.json();
+    assert.equal(teenBody.profile.profileId, 'teenager');
+    assert.equal(teenBody.profile.identity.ageGroup, 'below_18');
+    assert.equal(teenBody.profile.identity.controlMode, 'parental_controlled');
+
+    // 2. Teenager (Below 18) CANNOT change controlMode/ageGroup to above_18 / own_controlled
+    const escapeAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ controlMode: 'own_controlled' })
+    });
+    assert.equal(escapeAttempt.status, 403);
+
+    const ageGroupAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ageGroup: 'above_18' })
+    });
+    assert.equal(ageGroupAttempt.status, 403);
+
+    // Teenager (Below 18) CANNOT raise guardian approvalThreshold or add adult family members
+    const limitAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalThreshold: 25000 })
+    });
+    assert.equal(limitAttempt.status, 403);
+
+    const familyAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        controlMode: 'parental_controlled',
-        approvalThreshold: 500,
         familyMembers: [
           {
-            id: 'fam-ignored',
-            name: 'Should Not Persist Under 18',
+            id: 'fam-blocked',
+            name: 'Blocked Member',
             relationship: 'spouse',
             ageGroup: 'above_18',
             monthlyAllowance: 0
@@ -42,19 +70,14 @@ test('Profile settings manage Below 18 (Parental Controlled) vs Above 18 (Own Co
         ]
       })
     });
-    assert.equal(under18Res.status, 200);
-    const under18Body = await under18Res.json();
-    assert.equal(under18Body.profile.identity.ageGroup, 'below_18');
-    assert.equal(under18Body.profile.identity.controlMode, 'parental_controlled');
-    assert.equal(under18Body.profile.financialSnapshot.modules.spendingLimit.approvalThreshold, 500);
-    assert.equal(under18Body.profile.familyMembers.length, 0);
+    assert.equal(familyAttempt.status, 403);
 
-    // Preflight over Rs 500 threshold now requires parental approval
+    // Preflight over Rs 500 threshold still requires parental approval for teenager
     const preflightBlockedRes = await fetch(`${srv.baseUrl}/payments/assess`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        profileId: 'student',
+        profileId: 'teen',
         amountPaise: 75000,
         merchant: { name: 'Campus Cafe', upiId: 'cafe@mock', category: 'Food' }
       })
@@ -64,13 +87,20 @@ test('Profile settings manage Below 18 (Parental Controlled) vs Above 18 (Own Co
     assert.equal(preflightBlocked.requiresApproval, true);
     assert.equal(preflightBlocked.allowedToProceed, false);
 
-    // Switch to Above 18 (Own Controlled) with family members, custom goals, and pinned features
+    // 3. Above 18 (Own Controlled) profile ALSO cannot switch down to parental_controlled
+    const downgradeAttempt = await fetch(`${srv.baseUrl}/profiles/student/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ controlMode: 'parental_controlled' })
+    });
+    assert.equal(downgradeAttempt.status, 403);
+
+    // 4. Above 18 (Own Controlled) user can customize identity, family members, goals & pinned features
     const over18Res = await fetch(`${srv.baseUrl}/profiles/student/settings`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         displayName: 'Arjun (Own Controlled)',
-        controlMode: 'own_controlled',
         occupation: 'Software Intern & Freelancer',
         familyMembers: [
           {
@@ -110,7 +140,7 @@ test('Profile settings manage Below 18 (Parental Controlled) vs Above 18 (Own Co
     assert.equal(over18Body.profile.intent.goals[0].title, 'Family Emergency Reserve');
     assert.ok(over18Body.profile.intent.pinnedFeatures.includes('qa-split'));
 
-    // Preflight for Rs 750 no longer requires parental approval once Own Controlled
+    // Preflight for Rs 750 proceeds without parental approval for Own Controlled account
     const preflightAllowedRes = await fetch(`${srv.baseUrl}/payments/assess`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

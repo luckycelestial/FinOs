@@ -134,7 +134,11 @@ test('App and ProfilePage render non-empty markup across all standalone PWA rout
           pinnedFeatures: []
         })
       );
-      assert.ok(html.includes('Account Control'), `Expected ProfilePage to render for ${pid}`);
+      assert.ok(html.includes('Account Age'), `Expected ProfilePage to render for ${pid}`);
+      assert.ok(
+        !html.includes('Switched to') && !html.includes('Choose whether spending'),
+        `ProfilePage for ${pid} must not allow changing age tier`
+      );
     }
   } finally {
     await server.close();

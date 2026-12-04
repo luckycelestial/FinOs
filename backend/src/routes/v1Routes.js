@@ -126,7 +126,7 @@ export function createV1Router({ profileRepo, eventRepo, financialProvider, conf
     })
   );
 
-  // 4b. Update full profile settings (controlMode, familyMembers, custom goals, modules/priorities)
+  // 4b. Update editable profile settings (age/controlMode and guardian limits cannot be altered by the user)
   router.patch(
     '/profiles/:profileId/settings',
     validate({ params: profileParamsSchema, body: updateProfileSettingsSchema }),
@@ -134,10 +134,32 @@ export function createV1Router({ profileRepo, eventRepo, financialProvider, conf
       if (typeof profileRepo.updateProfileSettings !== 'function') {
         throw new HttpError(501, 'Profile settings update not supported by active repository');
       }
-      const updated = await profileRepo.updateProfileSettings(req.params.profileId, req.body);
-      if (!updated) {
+      const existing = await profileRepo.getProfileById(req.params.profileId);
+      if (!existing) {
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
+
+      const currentControlMode =
+        existing.identity?.controlMode ||
+        (existing.identity?.ageGroup === 'below_18' ? 'parental_controlled' : 'own_controlled');
+
+      if (
+        (req.body.controlMode && req.body.controlMode !== currentControlMode) ||
+        (req.body.ageGroup && req.body.ageGroup !== existing.identity?.ageGroup)
+      ) {
+        throw new HttpError(403, 'Account age group and control mode are fixed and cannot be changed');
+      }
+
+      if (currentControlMode === 'parental_controlled') {
+        if (typeof req.body.approvalThreshold === 'number') {
+          throw new HttpError(403, 'Guardian approval threshold cannot be modified from a Below 18 account');
+        }
+        if (Array.isArray(req.body.familyMembers) && req.body.familyMembers.length > 0) {
+          throw new HttpError(403, 'Family management is restricted to Above 18 accounts');
+        }
+      }
+
+      const updated = await profileRepo.updateProfileSettings(req.params.profileId, req.body);
       res.json({ demoOnly: true, profile: updated });
     })
   );

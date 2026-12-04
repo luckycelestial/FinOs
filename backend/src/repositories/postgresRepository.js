@@ -301,13 +301,6 @@ export class PostgresFinosRepository extends ProfileRepository {
     const nextModules = { ...(current.financialSnapshot.modules || {}) };
     let nextFamily = current.familyMembers || [];
 
-    if (settings.controlMode) {
-      nextIdentity.controlMode = settings.controlMode;
-      nextIdentity.ageGroup = settings.controlMode === 'parental_controlled' ? 'below_18' : 'above_18';
-      if (settings.controlMode === 'parental_controlled') {
-        nextFamily = [];
-      }
-    }
     if (typeof settings.occupation === 'string') {
       nextIdentity.occupation = settings.occupation;
     }
@@ -326,7 +319,10 @@ export class PostgresFinosRepository extends ProfileRepository {
     if (Array.isArray(settings.pinnedFeatures)) {
       nextIntent.pinnedFeatures = [...new Set(settings.pinnedFeatures)];
     }
-    if (typeof settings.approvalThreshold === 'number') {
+    if (
+      typeof settings.approvalThreshold === 'number' &&
+      nextIdentity.controlMode === 'own_controlled'
+    ) {
       nextModules.spendingLimit = {
         ...(nextModules.spendingLimit || { limit: 1000, spent: 0 }),
         approvalThreshold: settings.approvalThreshold

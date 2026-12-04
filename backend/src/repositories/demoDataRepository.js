@@ -708,13 +708,6 @@ export class InMemoryDemoRepository extends ProfileRepository {
     if (!target) return null;
 
     if (typeof settings.displayName === 'string') target.displayName = settings.displayName;
-    if (settings.controlMode) {
-      target.identity.controlMode = settings.controlMode;
-      target.identity.ageGroup = settings.controlMode === 'parental_controlled' ? 'below_18' : 'above_18';
-      if (settings.controlMode === 'parental_controlled') {
-        target.familyMembers = [];
-      }
-    }
     if (typeof settings.occupation === 'string') target.identity.occupation = settings.occupation;
     if (Array.isArray(settings.responsibilities)) target.identity.responsibilities = clone(settings.responsibilities);
     if (Array.isArray(settings.familyMembers) && target.identity.controlMode === 'own_controlled') {
@@ -723,7 +716,10 @@ export class InMemoryDemoRepository extends ProfileRepository {
     if (Array.isArray(settings.goals)) target.intent.goals = clone(settings.goals);
     if (Array.isArray(settings.priorities)) target.intent.priorities = [...new Set(settings.priorities)];
     if (Array.isArray(settings.pinnedFeatures)) target.intent.pinnedFeatures = [...new Set(settings.pinnedFeatures)];
-    if (typeof settings.approvalThreshold === 'number') {
+    if (
+      typeof settings.approvalThreshold === 'number' &&
+      target.identity.controlMode === 'own_controlled'
+    ) {
       target.financialSnapshot.modules.spendingLimit = {
         ...(target.financialSnapshot.modules.spendingLimit || { limit: 1000, spent: 0 }),
         approvalThreshold: settings.approvalThreshold
