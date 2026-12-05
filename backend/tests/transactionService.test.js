@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../src/app.js';
+import { getDemoToken, authHeaders } from './_authHelper.js';
 import { toPaise } from '../src/domain/money.js';
 import {
   normalizeTransaction,
@@ -228,8 +229,11 @@ test('IF-01 HTTP endpoints support listing, filtering, status resolution, note/c
   const baseUrl = `http://127.0.0.1:${port}/api/v1`;
 
   try {
+    const tokHostel = await getDemoToken(baseUrl, 'student_hostel');
+    const tokDay = await getDemoToken(baseUrl, 'student_dayscholar');
+
     // List Student A transactions (includes seeded successful, pending, failed, refunded across GPay/PhonePe/Paytm/FinOS)
-    const listRes = await fetch(`${baseUrl}/transactions/student_hostel`);
+    const listRes = await fetch(`${baseUrl}/transactions/student_hostel`, { headers: authHeaders(tokHostel) });
     assert.equal(listRes.status, 200);
     const listBody = await listRes.json();
     assert.ok(listBody.totalCount >= 8);
@@ -238,7 +242,7 @@ test('IF-01 HTTP endpoints support listing, filtering, status resolution, note/c
     assert.ok(listBody.facets.paymentSources.includes('paytm'));
 
     // Profile isolation: Student B must not contain Student A's transactions
-    const dayRes = await fetch(`${baseUrl}/transactions/student_dayscholar`);
+    const dayRes = await fetch(`${baseUrl}/transactions/student_dayscholar`, { headers: authHeaders(tokDay) });
     const dayBody = await dayRes.json();
     assert.equal(
       dayBody.transactions.some((t) => t.txnId === 'TXN-MOCK-STU-A-PEND'),
@@ -250,7 +254,7 @@ test('IF-01 HTTP endpoints support listing, filtering, status resolution, note/c
       `${baseUrl}/transactions/student_hostel/TXN-MOCK-STU-A-PEND/status`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(tokHostel, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ status: 'successful', reason: 'Demo settled' })
       }
     );
@@ -264,7 +268,7 @@ test('IF-01 HTTP endpoints support listing, filtering, status resolution, note/c
       `${baseUrl}/transactions/student_hostel/TXN-MOCK-STU-A1`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(tokHostel, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ note: 'Updated lunch note', category: 'Cafeteria' })
       }
     );
@@ -278,7 +282,7 @@ test('IF-01 HTTP endpoints support listing, filtering, status resolution, note/c
       `${baseUrl}/transactions/student_hostel/TXN-MOCK-STU-A1/refund`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(tokHostel, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ mode: 'refund', reason: 'Demo refund' })
       }
     );
@@ -288,14 +292,14 @@ test('IF-01 HTTP endpoints support listing, filtering, status resolution, note/c
       `${baseUrl}/transactions/student_hostel/TXN-MOCK-STU-A1/refund`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(tokHostel, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ mode: 'refund' })
       }
     );
     assert.equal(dupRefRes.status, 409);
 
     // Export CSV
-    const csvRes = await fetch(`${baseUrl}/transactions/student_hostel/export?status=successful`);
+    const csvRes = await fetch(`${baseUrl}/transactions/student_hostel/export?status=successful`, { headers: authHeaders(tokHostel) });
     assert.equal(csvRes.status, 200);
     const csvText = await csvRes.text();
     assert.ok(csvText.startsWith('txnId,profileId'));

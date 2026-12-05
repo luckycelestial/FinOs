@@ -54,6 +54,7 @@ const CATEGORY_OPTIONS = [
   'Salary',
   'Savings Goal',
   'Investment',
+  'Uncategorized',
   'General'
 ];
 
@@ -321,6 +322,27 @@ export default function TransactionHistoryModal({
                   {selectedTxn.category} · {selectedTxn.entityId || 'personal'}
                 </span>
               </div>
+              {selectedTxn.categoryDecision?.reasonDetail && (
+                <div className="finos-row-between">
+                  <span className="finos-item-meta">Classification Basis</span>
+                  <span className="finos-item-meta" style={{ color: 'var(--finos-text-muted)', textAlign: 'right', maxWidth: '65%' }}>
+                    {selectedTxn.categoryDecision.reasonDetail}
+                  </span>
+                </div>
+              )}
+              {(selectedTxn.category === 'Uncategorized' || selectedTxn.categoryDecision?.needsUserInput) && (
+                <div
+                  style={{
+                    fontSize: '0.68rem',
+                    color: '#f59e0b',
+                    padding: '0.3rem 0.5rem',
+                    borderRadius: '6px',
+                    background: 'rgba(245, 158, 11, 0.1)'
+                  }}
+                >
+                  Needs confirmation: use &ldquo;Edit Note / Category&rdquo; to categorize and teach future predictions.
+                </div>
+              )}
               <div className="finos-row-between">
                 <span className="finos-item-meta">User Note</span>
                 <span className="finos-item-meta" style={{ color: 'var(--finos-text-muted)' }}>

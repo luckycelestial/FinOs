@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
   ArrowUpRight,
@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { formatINR } from '../utils/mockData';
 import { computeSavingsSummary } from '../utils/savingsModel';
+import { finosApi } from '../services/finosApi';
+import { fromPaise } from '../utils/money';
 import { formatTxnDateTime, PAYMENT_SOURCE_META, STATUS_META } from '../utils/transactionModel';
 import { STUDENT_DEMO_PROFILES } from '../config/personaEngine';
 import { PersonaIcon } from '../utils/iconMap';
@@ -68,6 +70,23 @@ export default function PersonaDashboard({
   onTogglePin
 }) {
   const [bannerIndex, setBannerIndex] = useState(0);
+  const [aggregates, setAggregates] = useState(null);
+
+  useEffect(() => {
+    if (activeTab !== 'insights') return undefined;
+    let active = true;
+    finosApi
+      .fetchAggregates(activeProfileId)
+      .then((res) => {
+        if (active) setAggregates(res);
+      })
+      .catch(() => {
+        if (active) setAggregates(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, activeProfileId, forecastRefreshKey]);
   const recentTxns = transactions.slice(0, 4);
   const studentMeta =
     personaConfig.id === 'student' ? STUDENT_DEMO_PROFILES[activeProfileId] : null;
@@ -209,6 +228,29 @@ export default function PersonaDashboard({
           balance={balance}
           refreshKey={forecastRefreshKey}
         />
+
+        {aggregates?.monthly?.length > 0 && (
+          <section className="finos-module-card" style={{ padding: '0.85rem 0.95rem' }}>
+            <div className="finos-row-between" style={{ marginBottom: '0.45rem' }}>
+              <span className="finos-item-title">Pre-Aggregated Monthly Ledger (PostgreSQL)</span>
+              <span className="finos-status-tag approved">{aggregates.monthly[0].monthKey}</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
+              <div>
+                <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Txns</div>
+                <div className="finos-item-amount" style={{ fontSize: '0.84rem' }}>{aggregates.monthly[0].txnCount}</div>
+              </div>
+              <div>
+                <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Monthly Debit</div>
+                <div className="finos-item-amount" style={{ fontSize: '0.84rem' }}>₹{formatINR(fromPaise(aggregates.monthly[0].totalDebitPaise))}</div>
+              </div>
+              <div>
+                <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Monthly Credit</div>
+                <div className="finos-item-amount" style={{ fontSize: '0.84rem', color: 'var(--surface-success-text)' }}>₹{formatINR(fromPaise(aggregates.monthly[0].totalCreditPaise))}</div>
+              </div>
+            </div>
+          </section>
+        )}
 
         <FinancialAlertsSection
           profileId={activeProfileId}

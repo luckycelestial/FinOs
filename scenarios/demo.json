@@ -1,0 +1,127 @@
+{
+  "_guarantees": "Deterministic scenario fixture defining ordered payment lifecycle events and expected terminal SUCCESS balance deltas for recovery verification.",
+  "scenarioId": "finnest-ingestion-demo-v1",
+  "source": "razorpay_upi",
+  "events": [
+    {
+      "eventId": "evt_demo_001",
+      "txnRef": "tx_demo_001",
+      "profileId": "student_hostel",
+      "state": "PENDING",
+      "type": "debit",
+      "amountPaise": 15000,
+      "merchant": "Campus Canteen"
+    },
+    {
+      "eventId": "evt_demo_002",
+      "txnRef": "tx_demo_001",
+      "profileId": "student_hostel",
+      "state": "SUCCESS",
+      "type": "debit",
+      "amountPaise": 15000,
+      "merchant": "Campus Canteen"
+    },
+    {
+      "eventId": "evt_demo_003",
+      "txnRef": "tx_demo_002",
+      "profileId": "student_hostel",
+      "state": "PENDING",
+      "type": "credit",
+      "amountPaise": 100000,
+      "merchant": "Scholarship Stipend"
+    },
+    {
+      "eventId": "evt_demo_004",
+      "txnRef": "tx_demo_002",
+      "profileId": "student_hostel",
+      "state": "SUCCESS",
+      "type": "credit",
+      "amountPaise": 100000,
+      "merchant": "Scholarship Stipend"
+    },
+    {
+      "eventId": "evt_demo_005",
+      "txnRef": "tx_demo_003",
+      "profileId": "student_hostel",
+      "state": "PENDING",
+      "type": "debit",
+      "amountPaise": 50000,
+      "merchant": "Bookstore"
+    },
+    {
+      "eventId": "evt_demo_006",
+      "txnRef": "tx_demo_003",
+      "profileId": "student_hostel",
+      "state": "FAILED",
+      "type": "debit",
+      "amountPaise": 50000,
+      "merchant": "Bookstore"
+    },
+    {
+      "eventId": "evt_demo_007",
+      "txnRef": "tx_demo_004",
+      "profileId": "student_hostel",
+      "state": "PENDING",
+      "type": "debit",
+      "amountPaise": 20000,
+      "merchant": "Online Ticket"
+    },
+    {
+      "eventId": "evt_demo_008",
+      "txnRef": "tx_demo_004",
+      "profileId": "student_hostel",
+      "state": "SUCCESS",
+      "type": "debit",
+      "amountPaise": 20000,
+      "merchant": "Online Ticket"
+    },
+    {
+      "eventId": "evt_demo_009",
+      "txnRef": "tx_demo_004",
+      "profileId": "student_hostel",
+      "state": "REFUNDED",
+      "type": "debit",
+      "amountPaise": 20000,
+      "merchant": "Online Ticket"
+    },
+    {
+      "eventId": "evt_demo_010",
+      "txnRef": "tx_demo_005",
+      "profileId": "professional",
+      "state": "PENDING",
+      "type": "debit",
+      "amountPaise": 45000,
+      "merchant": "Metro Commute Pass"
+    },
+    {
+      "eventId": "evt_demo_011",
+      "txnRef": "tx_demo_005",
+      "profileId": "professional",
+      "state": "SUCCESS",
+      "type": "debit",
+      "amountPaise": 45000,
+      "merchant": "Metro Commute Pass"
+    },
+    {
+      "eventId": "evt_demo_012",
+      "txnRef": "tx_demo_006",
+      "profileId": "professional",
+      "state": "PENDING",
+      "type": "debit",
+      "amountPaise": 30000,
+      "merchant": "Cloud Hosting"
+    }
+  ],
+  "expectedFinalStates": {
+    "tx_demo_001": "SUCCESS",
+    "tx_demo_002": "SUCCESS",
+    "tx_demo_003": "FAILED",
+    "tx_demo_004": "REFUNDED",
+    "tx_demo_005": "SUCCESS",
+    "tx_demo_006": "PENDING"
+  },
+  "expectedBalanceDeltaPaiseByProfile": {
+    "student_hostel": 85000,
+    "professional": -45000
+  }
+}

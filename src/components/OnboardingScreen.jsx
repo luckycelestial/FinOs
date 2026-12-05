@@ -1,150 +1,207 @@
 import React, { useState } from 'react';
-import { ArrowRight, ShieldCheck, Lock, UserCheck, Briefcase } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Lock, UserCheck, LogIn } from 'lucide-react';
 
-export default function OnboardingScreen({ onComplete, loading = false }) {
+export default function OnboardingScreen({ onComplete, loading = false, authError = '' }) {
+  const [mode, setMode] = useState('register'); // 'register' | 'login'
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [occupation, setOccupation] = useState('');
   const [ageGroup, setAgeGroup] = useState('above_18');
-  const [businessName, setBusinessName] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (mode === 'login') {
+      if (!email.trim() || !password) return;
+      onComplete({
+        mode: 'login',
+        email: email.trim(),
+        password
+      });
+      return;
+    }
+
+    if (!name.trim() || !email.trim() || password.length < 8) return;
     onComplete({
+      mode: 'register',
+      email: email.trim(),
+      password,
       name: name.trim(),
       occupation: occupation.trim() || (ageGroup === 'below_18' ? 'Student' : 'Member'),
-      ageGroup,
-      businessName: businessName.trim() || 'My Business'
+      ageGroup
     });
   };
 
   const handleQuickDemo = () => {
     onComplete({
-      name: 'Vikram Sharma',
-      occupation: 'Product Engineer & Founder',
+      mode: 'demo',
+      profileId: 'professional',
+      name: 'Arjun (Demo)',
+      occupation: 'Product Engineer',
       ageGroup: 'above_18',
-      businessName: 'Kiran Studio & Retail'
+      businessName: 'Demo Workspace'
     });
   };
 
   return (
-    <div className="oled-flow-screen" style={{ justifyContent: 'center', padding: '1.25rem 1.1rem' }}>
+    <div className="oled-flow-screen" style={{ justifyContent: 'center', padding: '1.15rem 1.1rem' }}>
       <div
         style={{
           background: 'linear-gradient(145deg, #002e6e 0%, #004ea8 100%)',
           borderRadius: '16px',
-          padding: '1.15rem 1.1rem',
+          padding: '1.05rem 1.1rem',
           color: '#ffffff',
           marginBottom: '0.35rem'
         }}
       >
         <div
           style={{
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             borderRadius: '12px',
             background: '#00b9f1',
             color: '#ffffff',
             fontWeight: 800,
-            fontSize: '1.25rem',
+            fontSize: '1.2rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            marginBottom: '0.75rem'
+            marginBottom: '0.6rem'
           }}
         >
           F
         </div>
-        <h1 style={{ fontSize: '1.35rem', fontWeight: 700, letterSpacing: '-0.01em', color: '#ffffff' }}>
+        <h1 style={{ fontSize: '1.3rem', fontWeight: 700, letterSpacing: '-0.01em', color: '#ffffff' }}>
           Welcome to FinOS
         </h1>
-        <p style={{ fontSize: '0.8rem', color: 'rgba(255, 255, 255, 0.84)', marginTop: '0.25rem', lineHeight: 1.4 }}>
-          One unified account for Personal, Savings, Investments, Family &amp; Business.
+        <p style={{ fontSize: '0.78rem', color: 'rgba(255, 255, 255, 0.84)', marginTop: '0.2rem', lineHeight: 1.4 }}>
+          Argon2id-secured personal, family &amp; business workspaces with PostgreSQL RLS.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="finos-profile-form" style={{ gap: '0.75rem' }}>
+      <div className="oled-segmented-tabs" style={{ marginBottom: '0.35rem' }}>
+        <button
+          type="button"
+          className={`oled-seg-tab ${mode === 'register' ? 'active' : ''}`}
+          onClick={() => setMode('register')}
+        >
+          Create Account
+        </button>
+        <button
+          type="button"
+          className={`oled-seg-tab ${mode === 'login' ? 'active' : ''}`}
+          onClick={() => setMode('login')}
+        >
+          Sign In
+        </button>
+      </div>
+
+      {authError && (
+        <div
+          className="finos-sub-item"
+          style={{
+            background: 'var(--surface-danger-bg)',
+            borderColor: 'var(--surface-danger-border)',
+            color: 'var(--surface-danger-text)',
+            fontSize: '0.78rem',
+            padding: '0.5rem 0.7rem'
+          }}
+        >
+          {authError}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="finos-profile-form" style={{ gap: '0.65rem' }}>
         <label className="finos-field">
-          <span>Full Name</span>
+          <span>Email</span>
           <input
-            type="text"
+            type="email"
             className="oled-text-input"
-            placeholder="e.g. Vikram Sharma"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             required
           />
         </label>
 
         <label className="finos-field">
-          <span>Occupation / Role</span>
+          <span>Password {mode === 'register' ? '(min 8 chars)' : ''}</span>
           <input
-            type="text"
+            type="password"
             className="oled-text-input"
-            placeholder="e.g. Software Engineer, Student, Store Owner"
-            value={occupation}
-            onChange={(e) => setOccupation(e.target.value)}
+            placeholder="••••••••"
+            minLength={mode === 'register' ? 8 : 1}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
           />
         </label>
 
-        <div className="finos-field">
-          <span>Age Group (Fixed on Onboarding)</span>
-          <div className="finos-governance-grid">
-            <button
-              type="button"
-              className={`finos-gov-option ${ageGroup === 'above_18' ? 'active' : ''}`}
-              onClick={() => setAgeGroup('above_18')}
-            >
-              <div className="finos-gov-icon">
-                <UserCheck size={15} />
-              </div>
-              <div className="finos-gov-copy">
-                <strong>Above 18</strong>
-                <span>Full Access</span>
-              </div>
-            </button>
+        {mode === 'register' && (
+          <>
+            <label className="finos-field">
+              <span>Full Name</span>
+              <input
+                type="text"
+                className="oled-text-input"
+                placeholder="e.g. Aarav, Vikram, Velraj"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </label>
 
-            <button
-              type="button"
-              className={`finos-gov-option ${ageGroup === 'below_18' ? 'active' : ''}`}
-              onClick={() => setAgeGroup('below_18')}
-            >
-              <div className="finos-gov-icon">
-                <Lock size={15} />
-              </div>
-              <div className="finos-gov-copy">
-                <strong>Below 18</strong>
-                <span>Parental Guarded</span>
-              </div>
-            </button>
-          </div>
-        </div>
+            <label className="finos-field">
+              <span>Occupation / Role (optional)</span>
+              <input
+                type="text"
+                className="oled-text-input"
+                placeholder="e.g. Software Engineer, Retail Founder"
+                value={occupation}
+                onChange={(e) => setOccupation(e.target.value)}
+              />
+            </label>
 
-        {ageGroup === 'above_18' && (
-          <label className="finos-field">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Briefcase size={12} /> Business Name (Optional)
-            </span>
-            <input
-              type="text"
-              className="oled-text-input"
-              placeholder="e.g. Kiran Studio & Retail"
-              value={businessName}
-              onChange={(e) => setBusinessName(e.target.value)}
-            />
-          </label>
+            <div className="finos-field">
+              <span>Age Group</span>
+              <div className="finos-age-pills">
+                <button
+                  type="button"
+                  className={`finos-age-pill ${ageGroup === 'above_18' ? 'active' : ''}`}
+                  onClick={() => setAgeGroup('above_18')}
+                >
+                  <UserCheck size={14} />
+                  <span>Above 18</span>
+                </button>
+                <button
+                  type="button"
+                  className={`finos-age-pill ${ageGroup === 'below_18' ? 'active' : ''}`}
+                  onClick={() => setAgeGroup('below_18')}
+                >
+                  <Lock size={14} />
+                  <span>Below 18 (Guarded)</span>
+                </button>
+              </div>
+            </div>
+          </>
         )}
 
-        <button type="submit" className="oled-primary-cta" disabled={loading || !name.trim()}>
-          <span>{loading ? 'Setting up workspace...' : 'Enter FinOS'}</span>
+        <button type="submit" className="oled-primary-cta" disabled={loading}>
+          {mode === 'login' ? <LogIn size={16} /> : null}
+          <span>{loading ? 'Authenticating...' : mode === 'login' ? 'Sign In Securely' : 'Create Secure Account'}</span>
           <ArrowRight size={17} />
         </button>
-
-        <button type="button" className="oled-secondary-cta" onClick={handleQuickDemo} disabled={loading}>
-          <ShieldCheck size={16} />
-          <span>Quick Demo Sign-In (Vikram)</span>
-        </button>
       </form>
+
+      <button
+        type="button"
+        className="oled-secondary-btn"
+        onClick={handleQuickDemo}
+        disabled={loading}
+      >
+        <ShieldCheck size={15} />
+        <span>Explore Isolated Demo Mode</span>
+      </button>
     </div>
   );
 }

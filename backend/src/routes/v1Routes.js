@@ -11,7 +11,8 @@ import {
 } from '../domain/approvalService.js';
 import {
   categorizeTransaction,
-  summarizeEntityExpenses
+  summarizeEntityExpenses,
+  buildCategoryDecisionRecord
 } from '../domain/categorizationEngine.js';
 import { detectTransactionAnomalies } from '../domain/anomalyEngine.js';
 import { answerFinancialQuestion } from '../domain/assistantService.js';
@@ -27,6 +28,15 @@ import { ContextCacheManager } from '../domain/contextCache.js';
 import { processOutboxBatch, getOutboxStats } from '../domain/outboxWorker.js';
 import { runDataMinimization } from '../domain/dataMinimization.js';
 import { archiveColdTransactions } from '../domain/archivalExporter.js';
+import { MetricsCollector } from '../domain/metricsCollector.js';
+import {
+  requireAuth,
+  requirePermission,
+  requireProfileAccess
+} from '../security/authMiddleware.js';
+import { PERMISSIONS } from '../security/permissions.js';
+import { rotateAndReencryptWorkspace } from '../security/keyRotationWorker.js';
+import { DATA_CLASSIFICATION_REGISTRY } from '../security/dataClassification.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import {
@@ -59,18 +69,44 @@ function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, configVersion }) {
+export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, authService, keyManager, metrics: injectedMetrics, configVersion }) {
   const router = express.Router();
   const approvalSubscribers = new Set();
   const contextCache = new ContextCacheManager({ maxEntries: 200, ttlMs: 60_000 });
+  const metrics = injectedMetrics || new MetricsCollector();
+  const guardAuth = requireAuth(authService);
+  const guardProfile = (extractor = (req) => req.params.profileId) => requireProfileAccess(authService, extractor);
+  const guardPerm = (perm) => requirePermission(authService, perm);
+
+  async function getOrComputeForecast(bundle) {
+    const pid = bundle.profile.profileId;
+    const saved = await profileRepo.getSavedForecast?.(pid);
+    if (saved) return saved;
+    const computed = generateFinancialForecast({
+      profile: bundle.profile,
+      financialSnapshot: bundle.financialSnapshot,
+      decisionsByTxn: bundle.decisionsByTxn || {},
+      weeklyView: bundle.weeklyView || null
+    });
+    if (typeof profileRepo.saveForecast === 'function') {
+      await profileRepo.saveForecast(pid, computed);
+    }
+    return computed;
+  }
 
   function broadcastApprovalEvent(type, approval) {
     const payload = JSON.stringify({ type, approval, timestamp: new Date().toISOString() });
-    for (const res of approvalSubscribers) {
+    for (const sub of approvalSubscribers) {
+      if (approval) {
+        const allowed = new Set(sub.authorizedProfileIds || []);
+        if (!allowed.has(approval.teenProfileId) && !allowed.has(approval.parentProfileId)) {
+          continue;
+        }
+      }
       try {
-        res.write(`event: approval_update\ndata: ${payload}\n\n`);
+        sub.res.write(`event: approval_update\ndata: ${payload}\n\n`);
       } catch (_err) {
-        approvalSubscribers.delete(res);
+        approvalSubscribers.delete(sub);
       }
     }
   }
@@ -109,18 +145,25 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
     })
   );
 
-  // 2. List all demo profiles
+  // 2. List authorized profiles for the authenticated user
   router.get(
     '/profiles',
-    asyncHandler(async (_req, res) => {
+    guardAuth,
+    asyncHandler(async (req, res) => {
       const profiles = await profileRepo.listProfiles();
-      res.json({ demoOnly: true, profiles });
+      const allowed = new Set(req.authContext.authorizedProfileIds || []);
+      res.json({
+        demoOnly: req.authContext.isDemo,
+        profiles: profiles.filter((p) => allowed.has(p.profileId))
+      });
     })
   );
 
-  // 3. Get single demo profile
+  // 3. Get single authorized profile
   router.get(
     '/profiles/:profileId',
+    guardAuth,
+    guardProfile(),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -134,6 +177,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 4. Update user intent preferences (pins, dismissals, priorities, goals)
   router.patch(
     '/profiles/:profileId/preferences',
+    guardAuth,
+    guardProfile(),
     validate({ params: profileParamsSchema, body: updatePreferencesSchema }),
     asyncHandler(async (req, res) => {
       const updated = await profileRepo.updatePreferences(req.params.profileId, req.body);
@@ -147,6 +192,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 4b. Update editable profile settings (age/controlMode and guardian limits cannot be altered by the user)
   router.patch(
     '/profiles/:profileId/settings',
+    guardAuth,
+    guardProfile(),
     validate({ params: profileParamsSchema, body: updateProfileSettingsSchema }),
     asyncHandler(async (req, res) => {
       if (typeof profileRepo.updateProfileSettings !== 'function') {
@@ -185,6 +232,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 5. Submit validated demo-only client financial snapshot (non-authoritative)
   router.post(
     '/profiles/:profileId/snapshot',
+    guardAuth,
+    guardProfile(),
     validate({ params: profileParamsSchema, body: demoSnapshotSchema }),
     asyncHandler(async (req, res) => {
       const updated = await financialProvider.applyValidatedDemoSnapshot(
@@ -194,6 +243,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       if (!updated) {
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
+      await contextCache.invalidate(req.params.profileId, profileRepo);
       res.json({
         demoOnly: true,
         authoritative: false,
@@ -205,7 +255,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 6. Ingest behaviour tracking event (validated & deduplicated)
   router.post(
     '/events',
+    guardAuth,
     validate({ body: ingestEventSchema }),
+    guardProfile((req) => req.body.profileId),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.body.profileId);
       if (!profile) {
@@ -219,6 +271,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       );
 
       if (!evaluation.accepted) {
+        if (evaluation.duplicate) metrics.recordRejection('duplicateEvents');
         return res.status(200).json({
           demoOnly: true,
           accepted: false,
@@ -242,6 +295,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 7. Get evaluated 4-dimension Financial Context
   router.get(
     '/context/:profileId',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.params.profileId);
@@ -263,8 +319,12 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 8. Get ranked adaptive dashboard configuration (response-schema validated + P1 Cached Context)
   router.get(
     '/context/:profileId/dashboard',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
+      metrics.recordIntelligence('contextDashboard');
       const resolvedId =
         typeof profileRepo.resolveProfileId === 'function'
           ? profileRepo.resolveProfileId(req.params.profileId)
@@ -335,6 +395,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 10. Get detailed ranking explanation & component breakdown
   router.get(
     '/context/:profileId/explanation',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.params.profileId);
@@ -369,7 +432,10 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 12. Payment Preflight Assessment
   router.post(
     '/payments/assess',
+    guardAuth,
     validate({ body: assessPaymentSchema }),
+    guardProfile((req) => req.body.profileId),
+    guardPerm(PERMISSIONS.TRANSACTIONS_CREATE),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.body.profileId);
       if (!bundle) {
@@ -379,6 +445,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       const approvalRecord = req.body.approvalId
         ? await profileRepo.getApprovalById(req.body.approvalId)
         : null;
+      const forecast = await getOrComputeForecast(bundle);
 
       const assessment = assessPayment({
         profile: bundle.profile,
@@ -387,6 +454,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         amountPaise: req.body.amountPaise,
         note: req.body.note,
         learnedRules: bundle.learnedRules,
+        feedbackModel: bundle.feedbackModel || null,
+        categoryBands: forecast?.categoryBands || null,
         approvalRecord,
         paymentIntentId: req.body.paymentIntentId
       });
@@ -402,6 +471,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 13. Financial Future Timeline & Forecast
   router.get(
     '/context/:profileId/forecast',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.params.profileId);
@@ -409,10 +481,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
 
-      const forecast = generateFinancialForecast({
-        profile: bundle.profile,
-        financialSnapshot: bundle.financialSnapshot
-      });
+      const forecast = await getOrComputeForecast(bundle);
 
       res.json({
         demoOnly: true,
@@ -425,6 +494,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 14. Non-mutating Scenario Simulation
   router.post(
     '/context/:profileId/forecast/simulate',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema, body: forecastScenarioSchema }),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.params.profileId);
@@ -435,6 +507,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       const forecast = generateFinancialForecast({
         profile: bundle.profile,
         financialSnapshot: bundle.financialSnapshot,
+        decisionsByTxn: bundle.decisionsByTxn || {},
+        weeklyView: bundle.weeklyView || null,
         scenario: req.body
       });
 
@@ -447,9 +521,12 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
     })
   );
 
-  // 15. Statistical Anomaly Detection Alerts
+  // 15. Statistical Anomaly Detection Alerts (reads shared stored forecast bands)
   router.get(
     '/context/:profileId/anomalies',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.params.profileId);
@@ -457,9 +534,13 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
 
+      const forecast = await getOrComputeForecast(bundle);
       const result = detectTransactionAnomalies({
         transactions: bundle.financialSnapshot.transactions,
-        profileId: bundle.profile.profileId
+        profileId: bundle.profile.profileId,
+        forecast,
+        categoryBands: forecast?.categoryBands || null,
+        weeklyView: bundle.weeklyView || null
       });
 
       res.json({
@@ -470,34 +551,46 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
     })
   );
 
-  // 16. Real-Time Parental Approval Stream (SSE)
-  router.get('/approvals/stream', (req, res) => {
+  // 16. Real-Time Parental Approval Stream (SSE - Authenticated & Scoped)
+  router.get('/approvals/stream', guardAuth, (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
-    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, demoOnly: true })}\n\n`);
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, demoOnly: req.authContext.isDemo })}\n\n`);
 
-    approvalSubscribers.add(res);
+    const sub = { res, authorizedProfileIds: req.authContext.authorizedProfileIds };
+    approvalSubscribers.add(sub);
     req.on('close', () => {
-      approvalSubscribers.delete(res);
+      approvalSubscribers.delete(sub);
     });
   });
 
-  // 17. List Approvals
+  // 17. List Approvals (Scoped to authorized profiles)
   router.get(
     '/approvals',
+    guardAuth,
     asyncHandler(async (req, res) => {
       const profileId = req.query.profileId ? String(req.query.profileId) : null;
+      const allowed = new Set(req.authContext.authorizedProfileIds || []);
+      if (profileId && !allowed.has(profileRepo.resolveProfileId?.(profileId) || profileId)) {
+        throw new HttpError(403, 'Forbidden: profile not in your authorized workspaces.');
+      }
       const approvals = await profileRepo.listApprovals(profileId);
-      res.json({ demoOnly: true, approvals });
+      res.json({
+        demoOnly: req.authContext.isDemo,
+        approvals: approvals.filter((a) => allowed.has(a.teenProfileId) || allowed.has(a.parentProfileId))
+      });
     })
   );
 
   // 18. Create Parental Approval Request
   router.post(
     '/approvals',
+    guardAuth,
     validate({ body: createApprovalSchema }),
+    guardProfile((req) => req.body.teenProfileId),
+    guardPerm(PERMISSIONS.APPROVALS_REQUEST),
     asyncHandler(async (req, res) => {
       const teen = await profileRepo.getProfileById(req.body.teenProfileId);
       const parent = await profileRepo.getProfileById(req.body.parentProfileId);
@@ -524,7 +617,10 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 19. Resolve Parental Approval (Approve / Decline)
   router.post(
     '/approvals/:requestId/resolve',
+    guardAuth,
     validate({ body: resolveApprovalSchema }),
+    guardPerm(PERMISSIONS.APPROVALS_DECIDE),
+    guardProfile((req) => req.body.actorProfileId),
     asyncHandler(async (req, res) => {
       const existing = await profileRepo.getApprovalById(req.params.requestId);
       if (!existing) {
@@ -559,6 +655,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 20. Verify & Consume Approved Payment Intent (Prevents Replay)
   router.post(
     '/approvals/:requestId/complete',
+    guardAuth,
+    guardPerm(PERMISSIONS.TRANSACTIONS_CREATE),
     validate({ body: completeApprovalSchema }),
     asyncHandler(async (req, res) => {
       const existing = await profileRepo.getApprovalById(req.params.requestId);
@@ -581,7 +679,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 21. Transaction Categorization & Entity Separation
   router.post(
     '/transactions/categorize',
+    guardAuth,
     validate({ body: categorizeTransactionSchema }),
+    guardProfile((req) => req.body.profileId),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.body.profileId);
       if (!bundle) {
@@ -594,10 +694,15 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         amountPaise: req.body.amountPaise,
         existingCategory: req.body.existingCategory,
         profile: bundle.profile,
-        learnedRules: bundle.learnedRules
+        learnedRules: bundle.learnedRules,
+        feedbackModel: bundle.feedbackModel || null,
+        txnType: req.body.txnType || null
       });
 
-      const entitySummary = summarizeEntityExpenses(bundle.financialSnapshot.transactions);
+      const entitySummary = summarizeEntityExpenses(
+        bundle.financialSnapshot.transactions,
+        bundle.decisionsByTxn || {}
+      );
       res.json({
         demoOnly: true,
         profileId: bundle.profile.profileId,
@@ -610,7 +715,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 22. Learn User Category / Entity Correction
   router.post(
     '/transactions/learn',
+    guardAuth,
     validate({ body: learnCategoryRuleSchema }),
+    guardProfile((req) => req.body.profileId),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.body.profileId);
       if (!profile) {
@@ -621,8 +728,12 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         merchantKey: req.body.merchantKey,
         category: req.body.category,
         entityType: req.body.entityType,
-        txnId: req.body.txnId
+        txnId: req.body.txnId,
+        merchantName: req.body.merchantName,
+        note: req.body.note,
+        amountPaise: req.body.amountPaise
       });
+      await contextCache.invalidate(profile.profileId, profileRepo);
 
       res.json({
         demoOnly: true,
@@ -635,7 +746,10 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 23. Context-Aware Financial Assistant
   router.post(
     '/assistant/query',
+    guardAuth,
     validate({ body: assistantQuerySchema }),
+    guardProfile((req) => req.body.profileId),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     asyncHandler(async (req, res) => {
       const bundle = await financialProvider.getProfileAndData(req.body.profileId);
       if (!bundle) {
@@ -667,7 +781,11 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 24. Reset Demo Repository State (For Reproducible Hackathon Demos)
   router.post(
     '/demo/reset',
-    asyncHandler(async (_req, res) => {
+    guardAuth,
+    asyncHandler(async (req, res) => {
+      if (!req.authContext.isDemo && !req.authContext.isInfraAdmin) {
+        throw new HttpError(403, 'Demo reset is restricted to isolated demo sessions');
+      }
       await profileRepo.resetAll?.();
       broadcastApprovalEvent('reset', null);
       res.json({
@@ -685,6 +803,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 25. List & filter profile transactions with summary and facets (P0: DB-level pagination when supported)
   router.get(
     '/transactions/:profileId',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema, query: transactionFilterQuerySchema }),
     asyncHandler(async (req, res) => {
       if (
@@ -737,6 +858,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 26. Export filtered transactions for a single profile as CSV (formula-injection protected)
   router.get(
     '/transactions/:profileId/export',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.REPORTS_EXPORT),
     validate({ params: profileParamsSchema, query: transactionFilterQuerySchema }),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -763,6 +887,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 27. Get single transaction detail
   router.get(
     '/transactions/:profileId/:txnId',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: txnParamsSchema }),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -780,20 +907,45 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 28. Record a new simulated transaction (idempotent + insufficient funds guard)
   router.post(
     '/transactions/:profileId',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_CREATE),
     validate({ params: profileParamsSchema, body: createTransactionSchema }),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.params.profileId);
       if (!profile) {
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
-      const snapshot = await profileRepo.getFinancialSnapshot(profile.profileId);
+      const bundle = await financialProvider.getProfileAndData(profile.profileId);
+      const snapshot = bundle.financialSnapshot;
       const existing = snapshot.transactions || [];
       const bankList = BANK_ACCOUNTS_BY_PROFILE[profile.profileId] || [];
       const bank = bankList.find((b) => b.bankAccountId === req.body.bankAccountId) || bankList[0];
 
+      const catDecision = categorizeTransaction({
+        merchant: req.body.merchant,
+        note: req.body.note,
+        amountPaise: req.body.amountPaise,
+        existingCategory: req.body.category,
+        profile,
+        learnedRules: bundle.learnedRules,
+        feedbackModel: bundle.feedbackModel || null,
+        txnType: req.body.type,
+        existingEntity: req.body.entityId || null
+      });
+      const resolvedCat =
+        req.body.category && !['General', 'UPI Transfer'].includes(req.body.category)
+          ? req.body.category
+          : catDecision.category;
+      const resolvedEntity = req.body.entityId || catDecision.entityType;
+
       const rec = recordNewTransaction({
         rawTxn: {
           ...req.body,
+          category: resolvedCat,
+          entityId: resolvedEntity,
+          entityType: resolvedEntity,
+          ambiguous: catDecision.ambiguous,
           profileId: profile.profileId,
           bankAccountId: bank?.bankAccountId,
           bankAccountLabel: bank?.label,
@@ -820,6 +972,18 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
             [rec.transaction, ...existing],
             rec.nextBalancePaise
           );
+        }
+        if (typeof profileRepo.saveCategoryDecision === 'function') {
+          const decisionRecord = buildCategoryDecisionRecord({
+            profileId: profile.profileId,
+            txnId: rec.transaction.txnId,
+            prediction: {
+              ...catDecision,
+              category: resolvedCat,
+              entityType: resolvedEntity
+            }
+          });
+          await profileRepo.saveCategoryDecision(profile.profileId, decisionRecord);
         }
         await contextCache.invalidate(profile.profileId, profileRepo);
 
@@ -857,6 +1021,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 29. Update transaction note or category (never mutates amount/UTR)
   router.patch(
     '/transactions/:profileId/:txnId',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_CREATE),
     validate({ params: txnParamsSchema, body: updateTransactionPatchSchema }),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -871,21 +1038,28 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       if (!updated) {
         throw new HttpError(404, `Transaction not found: ${req.params.txnId}`);
       }
-      if (req.body.category && updated.merchant?.upiId) {
+      if (req.body.category && (updated.merchant?.upiId || updated.merchant?.name)) {
         await profileRepo.saveLearnedRule(profile.profileId, {
-          merchantKey: updated.merchant.upiId,
+          merchantKey: updated.merchant.upiId || updated.merchant.name,
           category: updated.category,
           entityType: updated.entityId,
-          txnId: updated.txnId
+          merchantName: updated.merchant?.name || '',
+          note: updated.note || '',
+          amountPaise: updated.amountPaise || 0
         });
       }
-      res.json({ demoOnly: true, transaction: updated });
+      await contextCache.invalidate(profile.profileId, profileRepo);
+      const refreshed = (await profileRepo.getTransactionById(profile.profileId, updated.txnId)) || updated;
+      res.json({ demoOnly: true, transaction: refreshed });
     })
   );
 
   // 30. Transition payment status (validates state machine + updates balance once)
   router.post(
     '/transactions/:profileId/:txnId/status',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_CREATE),
     validate({ params: txnParamsSchema, body: transitionStatusSchema }),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -928,6 +1102,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   // 31. Refund or reverse a successful debit transaction (single-use)
   router.post(
     '/transactions/:profileId/:txnId/refund',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_CREATE),
     validate({ params: txnParamsSchema, body: refundTransactionSchema }),
     asyncHandler(async (req, res) => {
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -976,7 +1153,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.post(
     '/auth/onboard',
+    guardAuth,
     validate({ body: onboardUserSchema }),
+    guardProfile((req) => req.body.profileId),
     asyncHandler(async (req, res) => {
       const { profileId, name, upiId, ageGroup, occupation, businessName } = req.body;
       const existing = await profileRepo.getProfileById(profileId);
@@ -1007,6 +1186,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.get(
     '/graph/:profileId/family',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.FAMILY_VIEW_SHARED),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
@@ -1019,6 +1201,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.post(
     '/graph/:profileId/family',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.FAMILY_MANAGE_MEMBERS),
     validate({ params: profileParamsSchema, body: addFamilyGraphSchema }),
     asyncHandler(async (req, res) => {
       if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
@@ -1034,6 +1219,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.delete(
     '/graph/:profileId/family/:memberId',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.FAMILY_MANAGE_MEMBERS),
     asyncHandler(async (req, res) => {
       if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -1045,6 +1233,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.get(
     '/graph/:profileId/business',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.BUSINESS_READ_FINANCIALS),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
@@ -1057,6 +1248,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.post(
     '/graph/:profileId/business/party',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.BUSINESS_MANAGE_INVOICES),
     validate({ params: profileParamsSchema, body: addBusinessPartySchema }),
     asyncHandler(async (req, res) => {
       if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
@@ -1069,6 +1263,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.post(
     '/graph/:profileId/business/party/:partyId/settle',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.BUSINESS_MANAGE_INVOICES),
     asyncHandler(async (req, res) => {
       if (!graphRepo) throw new HttpError(501, 'Graph repository unavailable');
       const profile = await profileRepo.getProfileById(req.params.profileId);
@@ -1084,6 +1281,9 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.get(
     '/aggregates/:profileId',
+    guardAuth,
+    guardProfile(),
+    guardPerm(PERMISSIONS.TRANSACTIONS_READ),
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
       if (typeof profileRepo.getAggregates !== 'function') {
@@ -1096,6 +1296,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.get(
     '/system/outbox/stats',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
     asyncHandler(async (_req, res) => {
       const stats = await getOutboxStats(profileRepo.pool || null);
       res.json({ demoOnly: true, outbox: stats, contextCache: contextCache.stats() });
@@ -1104,6 +1306,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.post(
     '/system/outbox/process',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
     asyncHandler(async (_req, res) => {
       const result = await processOutboxBatch(profileRepo.pool || null, { batchSize: 100 });
       res.json({ demoOnly: true, ...result });
@@ -1112,6 +1316,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.post(
     '/system/minimize',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
     asyncHandler(async (_req, res) => {
       const result = await runDataMinimization(profileRepo.pool || null);
       res.json({ demoOnly: true, ...result });
@@ -1120,9 +1326,182 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
 
   router.post(
     '/system/archive',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
     asyncHandler(async (_req, res) => {
       const result = await archiveColdTransactions(profileRepo.pool || null);
       res.json({ demoOnly: true, ...result });
+    })
+  );
+
+  // Real measured infrastructure metrics (zero fabricated numbers)
+  router.get(
+    '/system/metrics',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
+    asyncHandler(async (_req, res) => {
+      const pool = profileRepo.pool || null;
+      const outbox = await getOutboxStats(pool);
+      const cache = contextCache.stats();
+      let dbPingMs = null;
+      let dbStorageBytes = null;
+      let tableCounts = null;
+      let aggregationFreshness = null;
+
+      if (pool) {
+        const t0 = performance.now();
+        await pool.query('SELECT 1');
+        dbPingMs = Math.round((performance.now() - t0) * 100) / 100;
+
+        const [sizeRes, cntRes, freshRes] = await Promise.all([
+          pool.query('SELECT pg_database_size(current_database())::bigint AS bytes'),
+          pool.query(
+            `SELECT
+               (SELECT COUNT(*)::int FROM finos_profiles) AS profiles,
+               (SELECT COUNT(*)::int FROM finos_transactions) AS transactions,
+               (SELECT COUNT(*)::int FROM finos_events) AS events,
+               (SELECT COUNT(*)::int FROM finos_daily_aggregates) AS daily_aggregates,
+               (SELECT COUNT(*)::int FROM finos_monthly_aggregates) AS monthly_aggregates`
+          ),
+          pool.query('SELECT MAX(updated_at) AS last_updated FROM finos_daily_aggregates')
+        ]);
+        dbStorageBytes = Number(sizeRes.rows[0]?.bytes || 0);
+        tableCounts = cntRes.rows[0] || null;
+        aggregationFreshness = freshRes.rows[0]?.last_updated || null;
+      }
+
+      let neo4jConnected = false;
+      if (graphRepo && typeof graphRepo.checkHealth === 'function') {
+        try {
+          neo4jConnected = await graphRepo.checkHealth();
+        } catch (_err) {
+          neo4jConnected = false;
+        }
+      }
+
+      res.json({
+        demoOnly: true,
+        runtime: metrics.snapshot(),
+        database: {
+          storageType: profileRepo.storageType || 'memory',
+          connected: Boolean(pool),
+          pingMs: dbPingMs,
+          storageBytes: dbStorageBytes,
+          tableCounts,
+          aggregationFreshness
+        },
+        graphEngine: {
+          engine: graphRepo?.engine || 'none',
+          connected: neo4jConnected
+        },
+        outbox,
+        contextCache: cache
+      });
+    })
+  );
+
+  // Controlled Failure Injection Lab on isolated synthetic data (never mutates live user balances)
+  router.post(
+    '/system/failure-lab',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
+    asyncHandler(async (req, res) => {
+      const scenario = String(req.body?.scenario || 'insufficient_funds');
+      const startedAt = performance.now();
+
+      if (scenario === 'insufficient_funds') {
+        const assessment = assessPayment({
+          profile: { profileId: 'lab_isolated', identity: { persona: 'student', ageGroup: 'above_18' } },
+          financialSnapshot: { balancePaise: 50_000, transactions: [], modules: {} },
+          merchant: { name: 'Lab Merchant', upiId: 'lab@mock', category: 'General' },
+          amountPaise: 250_000
+        });
+        if (!assessment.allowedToProceed) metrics.recordRejection('insufficientFunds');
+        return res.json({
+          demoOnly: true,
+          scenario,
+          passedInvariant: assessment.allowedToProceed === false,
+          balanceBeforePaise: 50_000,
+          balanceAfterPaise: 50_000,
+          durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+          detail: assessment.checks.find((c) => c.level === 'blocking')?.message || 'Blocked insufficient funds cleanly.'
+        });
+      }
+
+      if (scenario === 'duplicate_event') {
+        const first = evaluateEventForIngestion(
+          { eventId: 'lab_evt_1', profileId: 'professional', eventType: 'quick_action_selected', featureId: 'scan_qr' },
+          []
+        );
+        const second = evaluateEventForIngestion(
+          { eventId: 'lab_evt_1', profileId: 'professional', eventType: 'quick_action_selected', featureId: 'scan_qr' },
+          [first.event]
+        );
+        if (second.duplicate) metrics.recordRejection('duplicateEvents');
+        return res.json({
+          demoOnly: true,
+          scenario,
+          passedInvariant: first.accepted === true && second.accepted === false && second.duplicate === true,
+          durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+          detail: `First accepted=${first.accepted}, Duplicate rejected=${!second.accepted} (${second.reason})`
+        });
+      }
+
+      if (scenario === 'outbox_recovery') {
+        const result = await processOutboxBatch(profileRepo.pool || null, { batchSize: 50 });
+        return res.json({
+          demoOnly: true,
+          scenario,
+          passedInvariant: result.remaining >= 0,
+          durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+          detail: `Processed ${result.processed} pending outbox rows, ${result.remaining} remaining.`
+        });
+      }
+
+      throw new HttpError(400, `Unsupported failure-lab scenario: ${scenario}`);
+    })
+  );
+
+  // Phase 2 Key Management & Data Classification Status (Never returns raw key material)
+  router.get(
+    '/system/keys/status',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
+    asyncHandler(async (_req, res) => {
+      const inventory = keyManager ? await keyManager.getKeyInventory() : { kmsProvider: 'none', keys: [] };
+      res.json({
+        demoOnly: true,
+        ...inventory,
+        classificationSummary: {
+          totalFields: DATA_CLASSIFICATION_REGISTRY.length,
+          restrictedFields: DATA_CLASSIFICATION_REGISTRY.filter((d) => d.encryptionRequired).map((d) => d.field)
+        }
+      });
+    })
+  );
+
+  router.post(
+    '/system/keys/rotate',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
+    asyncHandler(async (req, res) => {
+      if (!keyManager) throw new HttpError(501, 'KeyManager unavailable');
+      const mode = String(req.body?.mode || 'dek');
+      if (mode === 'kek') {
+        const newKekVersion = String(req.body?.newKekVersion || `kek-v${Date.now()}`);
+        const result = await keyManager.rewrapDeksForKekRotation(newKekVersion);
+        return res.json({ demoOnly: true, mode: 'kek', ...result });
+      }
+      const workspaceId = String(req.body?.workspaceId || 'velraj');
+      const profileId = String(req.body?.profileId || workspaceId);
+      const result = await rotateAndReencryptWorkspace({
+        pool: profileRepo.pool || null,
+        keyManager,
+        workspaceId,
+        profileId,
+        batchSize: 50
+      });
+      return res.json({ demoOnly: true, mode: 'dek', ...result });
     })
   );
 

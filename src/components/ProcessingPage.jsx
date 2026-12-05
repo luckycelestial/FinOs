@@ -8,6 +8,7 @@ import {
   Loader2 
 } from 'lucide-react';
 import { formatINR } from '../utils/mockData';
+import { finosApi } from '../services/finosApi';
 import DemoDisclaimerBadge from './DemoDisclaimerBadge';
 
 export default function ProcessingPage({ paymentData, onComplete }) {
@@ -21,26 +22,32 @@ export default function ProcessingPage({ paymentData, onComplete }) {
 
   useEffect(() => {
     hasCompletedRef.current = false;
+    let cancelled = false;
 
-    // Progression of mock processing steps
-    const timer1 = setTimeout(() => {
+    async function runPipeline() {
+      const minStep = (ms) => new Promise((r) => setTimeout(r, ms));
+      await minStep(450);
+      if (cancelled) return;
       setStage(2);
-    }, 700);
 
-    const timer2 = setTimeout(() => {
+      // Verify backend switch / health readiness before settling
+      await Promise.all([
+        minStep(450),
+        finosApi.fetchHealth().catch(() => null)
+      ]);
+      if (cancelled) return;
       setStage(3);
-    }, 1400);
 
-    const timer3 = setTimeout(() => {
-      if (hasCompletedRef.current) return;
+      await minStep(450);
+      if (cancelled || hasCompletedRef.current) return;
       hasCompletedRef.current = true;
-      onCompleteRef.current?.();
-    }, 2100);
+      await onCompleteRef.current?.();
+    }
+
+    runPipeline();
 
     return () => {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-      clearTimeout(timer3);
+      cancelled = true;
     };
   }, []);
 

@@ -3,7 +3,8 @@
 // without treating browser-submitted balances as authoritative ledger records.
 
 import { toPaise } from '../domain/money.js';
-import { normalizeTransaction } from '../domain/transactionService.js';
+import { normalizeTransaction, buildWeeklyCategoryView } from '../domain/transactionService.js';
+import { trainTextAmountModel } from '../domain/categorizationEngine.js';
 
 export class DemoFinancialProvider {
   constructor(profileRepo, eventRepo) {
@@ -20,6 +21,12 @@ export class DemoFinancialProvider {
     const previousOrder = await this.profileRepo.getLastRankedOrder(profileId);
     const approvals = (await this.profileRepo.listApprovals?.(profileId)) || [];
     const learnedRules = (await this.profileRepo.getLearnedRules?.(profileId)) || {};
+    const categoryDecisions = (await this.profileRepo.listCategoryDecisions?.(profileId)) || [];
+    const decisionsByTxn = (await this.profileRepo.getLatestDecisionsByTxn?.(profileId)) || {};
+    const feedbackExamples = (await this.profileRepo.getFeedbackExamples?.(profileId)) || [];
+    const feedbackModel = feedbackExamples.length > 0 ? trainTextAmountModel(feedbackExamples) : null;
+    const weeklyAgg = (await this.profileRepo.getAggregates?.(profileId))?.weekly ||
+      buildWeeklyCategoryView(financialSnapshot.transactions || [], decisionsByTxn);
 
     return {
       profile,
@@ -27,7 +34,11 @@ export class DemoFinancialProvider {
       events,
       previousOrder,
       approvals,
-      learnedRules
+      learnedRules,
+      categoryDecisions,
+      decisionsByTxn,
+      feedbackModel,
+      weeklyView: weeklyAgg
     };
   }
 

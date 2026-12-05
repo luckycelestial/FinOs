@@ -12,6 +12,8 @@ export function assessPayment({
   amountPaise,
   note = '',
   learnedRules = {},
+  feedbackModel = null,
+  categoryBands = null,
   approvalRecord = null,
   paymentIntentId = null,
   now = new Date()
@@ -55,14 +57,15 @@ export function assessPayment({
     });
   }
 
-  // 2. Auto-categorization & entity inference
+  // 2. Auto-categorization & entity inference (Stage 2)
   const categorization = categorizeTransaction({
     merchant,
     note,
     amountPaise,
     existingCategory: merchant?.category,
     profile,
-    learnedRules
+    learnedRules,
+    feedbackModel
   });
 
   // 3. Insufficient funds check (Mandatory blocking)
@@ -259,12 +262,14 @@ export function assessPayment({
     }
   }
 
-  // 8. Statistical unusual spending check (never claims fraud)
+  // 8. Statistical unusual spending check (never claims fraud; shares P95 weekly bands)
   const anomaly = evaluateCandidateTransactionAnomaly({
     transactions,
     amountPaise,
     merchant,
-    category: categorization.category
+    category: categorization.category,
+    categoryBands,
+    now
   });
 
   if (anomaly.isUnusual) {

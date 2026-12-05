@@ -506,6 +506,83 @@ export default function AmountPage({
                 );
               })
             )}
+
+            {assessment?.categorization && (
+              <div
+                style={{
+                  marginTop: '0.25rem',
+                  paddingTop: '0.45rem',
+                  borderTop: '1px solid var(--border-default)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.35rem'
+                }}
+              >
+                <div className="finos-row-between" style={{ fontSize: '0.68rem', color: 'var(--finos-text-muted)' }}>
+                  <span>
+                    Category: <strong style={{ color: 'var(--finos-text)' }}>{assessment.categorization.category}</strong>
+                  </span>
+                  <span>{assessment.categorization.reasonCode || assessment.categorization.stage}</span>
+                </div>
+                {(assessment.categorization.needsUserInput ||
+                  assessment.categorization.category === 'Uncategorized') && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                    <span style={{ fontSize: '0.68rem', color: '#f59e0b', fontWeight: 600 }}>
+                      Low confidence — select category to teach FinOS:
+                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                      {['Food', 'Travel', 'Groceries', 'Household Utility', 'Subscription', 'Inventory'].map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          className="finos-action-pill"
+                          style={{ fontSize: '0.66rem', padding: '0.2rem 0.5rem' }}
+                          onClick={async () => {
+                            const entityType =
+                              cat === 'Inventory' || activeProfileId === 'business'
+                                ? 'business'
+                                : 'personal';
+                            try {
+                              await finosApi.learnCategoryRule({
+                                profileId: activeProfileId,
+                                merchantKey: merchant.upiId || merchant.name,
+                                category: cat,
+                                entityType,
+                                merchantName: merchant.name,
+                                note: note.trim(),
+                                amountPaise: toPaise(parseFloat(amount) || 0)
+                              });
+                            } catch (_err) {
+                              // Keep responsive in offline mode
+                            }
+                            setAssessment((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    categorization: {
+                                      ...prev.categorization,
+                                      category: cat,
+                                      entityType,
+                                      confidence: 0.99,
+                                      ambiguous: false,
+                                      needsUserInput: false,
+                                      stage: 'user_correction',
+                                      reasonCode: 'learned_from_correction',
+                                      reason: 'learned from your correction'
+                                    }
+                                  }
+                                : prev
+                            );
+                          }}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

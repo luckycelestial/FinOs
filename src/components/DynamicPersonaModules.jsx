@@ -195,9 +195,18 @@ export default function DynamicPersonaModules({
       case 'split_bills': {
         const settledMap = moduleState.settledSplits || {};
         const overrideSettled = new Set(profileOverrides?.settledSplitIds || []);
+        const createdSplits = (moduleState.createdSplits || []).map((cs) => ({
+          id: cs.id,
+          title: `${cs.merchantName} (Split)`,
+          withWhom: cs.participants?.length ? cs.participants.join(', ') : `${cs.splitCount} people`,
+          totalBill: cs.totalAmount,
+          yourShare: cs.perPersonAmount,
+          upiId: 'split.settle@mock'
+        }));
+        const allSplits = [...createdSplits, ...(data.splits || [])];
         return (
           <div className="finos-sub-list">
-            {data.splits.map((split) => {
+            {allSplits.map((split) => {
               const isSettled = Boolean(settledMap[split.id]) || overrideSettled.has(split.id);
               return (
                 <div key={split.id} className="finos-sub-item finos-row-between">
@@ -325,18 +334,43 @@ export default function DynamicPersonaModules({
       }
 
       case 'salary_cashflow': {
+        const completedCredits = transactions
+          .filter((t) => t.type === 'credit' && ((t.status || 'successful') === 'successful' || t.status === 'completed'))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const monthlyInflow = completedCredits > 0 ? Math.max(data.monthlySalary, completedCredits) : data.monthlySalary;
+
+        const needsSpent = transactions
+          .filter((t) => t.type === 'debit' && /rent|emi|grocer|utility|bill|food/i.test(`${t.category || ''}`))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const savingsSpent = transactions
+          .filter((t) => /saving|invest|sip/i.test(`${t.category || ''}`))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const wantsSpent = transactions
+          .filter((t) => t.type === 'debit' && !/rent|emi|grocer|utility|bill|food|saving|invest|sip/i.test(`${t.category || ''}`))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+
+        const allocations =
+          needsSpent + savingsSpent + wantsSpent > 0
+            ? [
+                { label: 'Needs & Bills', amount: Math.max(1, needsSpent), color: '#002e6e' },
+                { label: 'Savings & SIPs', amount: Math.max(1, savingsSpent), color: '#00b976' },
+                { label: 'Wants & Other', amount: Math.max(1, wantsSpent), color: '#00b9f1' }
+              ]
+            : data.allocations;
+        const allocTotal = allocations.reduce((s, a) => s + a.amount, 0) || 1;
+
         return (
           <div className="finos-sub-list">
             <div className="finos-row-between" style={{ marginBottom: '0.25rem' }}>
-              <span className="finos-item-meta">Monthly Salary Credited</span>
-              <span className="finos-item-amount">₹{formatINR(data.monthlySalary)}</span>
+              <span className="finos-item-meta">Tracked Monthly Inflow</span>
+              <span className="finos-item-amount">₹{formatINR(monthlyInflow)}</span>
             </div>
             <div style={{ display: 'flex', height: 10, borderRadius: 999, overflow: 'hidden', gap: 2 }}>
-              {data.allocations.map((alloc) => (
+              {allocations.map((alloc) => (
                 <div
                   key={alloc.label}
                   style={{
-                    width: `${Math.round((alloc.amount / data.monthlySalary) * 100)}%`,
+                    width: `${Math.max(6, Math.round((alloc.amount / allocTotal) * 100))}%`,
                     background: alloc.color
                   }}
                   title={`${alloc.label}: ₹${formatINR(alloc.amount)}`}
@@ -344,7 +378,7 @@ export default function DynamicPersonaModules({
               ))}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', marginTop: '0.2rem' }}>
-              {data.allocations.map((alloc) => (
+              {allocations.map((alloc) => (
                 <span key={alloc.label} className="finos-item-meta" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: alloc.color }} />
                   {alloc.label}: ₹{formatINR(alloc.amount)}
@@ -380,75 +414,97 @@ export default function DynamicPersonaModules({
       }
 
       case 'investments': {
+        const sipAdditions = moduleState.sipAdditions || {};
+        const txnSipTotal = transactions
+          .filter((t) => /sip|invest/i.test(`${t.category || ''} ${t.merchant?.name || ''}`) && !t.idSeeded)
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const totalPortfolio = data.funds.reduce(
+          (s, f) => s + Number(f.value || 0) + Number(sipAdditions[f.id] || 0),
+          0
+        ) + (Object.keys(sipAdditions).length === 0 ? txnSipTotal : 0);
+
         return (
           <div className="finos-sub-list">
             <div className="finos-row-between">
-              <span className="finos-item-meta">Portfolio Value</span>
+              <span className="finos-item-meta">Portfolio Value: ₹{formatINR(totalPortfolio)}</span>
               <span className="finos-status-tag approved">{data.gainPercent} XIRR</span>
             </div>
-            {data.funds.map((fund) => (
-              <div key={fund.id} className="finos-sub-item finos-row-between">
-                <div>
-                  <div className="finos-item-title">{fund.name}</div>
-                  <div className="finos-item-meta">
-                    Value ₹{formatINR(fund.value)} • SIP ₹{formatINR(fund.monthlySip)}/mo ({fund.returnPct})
+            {data.funds.map((fund) => {
+              const liveVal = Number(fund.value || 0) + Number(sipAdditions[fund.id] || 0);
+              return (
+                <div key={fund.id} className="finos-sub-item finos-row-between">
+                  <div>
+                    <div className="finos-item-title">{fund.name}</div>
+                    <div className="finos-item-meta">
+                      Value ₹{formatINR(liveVal)} • SIP ₹{formatINR(fund.monthlySip)}/mo ({fund.returnPct})
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    className="finos-action-pill"
+                    onClick={() =>
+                      onTriggerPayment({
+                        id: fund.id,
+                        name: fund.name,
+                        upiId: fund.upiId,
+                        category: 'SIP Investment',
+                        amount: 2500,
+                        note: `Extra SIP top-up: ${fund.name}`,
+                        initial: fund.name.charAt(0),
+                        sipFundId: fund.id
+                      })
+                    }
+                  >
+                    <span>+₹2,500</span>
+                    <ArrowUpRight size={12} />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="finos-action-pill"
-                  onClick={() =>
-                    onTriggerPayment({
-                      id: fund.id,
-                      name: fund.name,
-                      upiId: fund.upiId,
-                      category: 'SIP Investment',
-                      amount: 2500,
-                      note: `Extra SIP top-up: ${fund.name}`,
-                      initial: fund.name.charAt(0)
-                    })
-                  }
-                >
-                  <span>+₹2,500</span>
-                  <ArrowUpRight size={12} />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         );
       }
 
       case 'emis_subscriptions': {
+        const settledEmis = moduleState.settledEmis || {};
         return (
           <div className="finos-sub-list">
-            {data.emis.map((emi) => (
-              <div key={emi.id} className="finos-sub-item finos-row-between">
-                <div>
-                  <div className="finos-item-title">{emi.title}</div>
-                  <div className="finos-item-meta" style={{ color: 'var(--surface-warn-text)', fontWeight: 600 }}>
-                    {emi.dueIn} • ₹{formatINR(emi.amount)}
+            {data.emis.map((emi) => {
+              const isPaid = Boolean(settledEmis[emi.id]);
+              return (
+                <div key={emi.id} className="finos-sub-item finos-row-between">
+                  <div>
+                    <div className="finos-item-title">{emi.title}</div>
+                    <div className="finos-item-meta" style={{ color: isPaid ? 'var(--surface-success-text)' : 'var(--surface-warn-text)', fontWeight: 600 }}>
+                      {isPaid ? 'Paid for current cycle' : emi.dueIn} • ₹{formatINR(emi.amount)}
+                    </div>
                   </div>
+                  {isPaid ? (
+                    <span className="finos-status-tag settled">Paid</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() =>
+                        onTriggerPayment({
+                          id: emi.id,
+                          name: emi.title,
+                          upiId: emi.upiId,
+                          category: 'EMI Repayment',
+                          amount: emi.amount,
+                          note: emi.title,
+                          initial: 'E',
+                          emiId: emi.id
+                        })
+                      }
+                    >
+                      <span>Pay EMI</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="finos-action-pill"
-                  onClick={() =>
-                    onTriggerPayment({
-                      id: emi.id,
-                      name: emi.title,
-                      upiId: emi.upiId,
-                      category: 'EMI Repayment',
-                      amount: emi.amount,
-                      note: emi.title,
-                      initial: 'E'
-                    })
-                  }
-                >
-                  <span>Pay EMI</span>
-                  <ArrowUpRight size={12} />
-                </button>
-              </div>
-            ))}
+              );
+            })}
             <div className="finos-row-between" style={{ marginTop: '0.2rem' }}>
               <span className="finos-item-meta">Active Subscriptions ({data.subscriptions.length})</span>
               <span className="finos-item-meta">
@@ -539,34 +595,43 @@ export default function DynamicPersonaModules({
       }
 
       case 'household_bills': {
+        const settledBills = moduleState.settledBills || {};
         return (
           <div className="finos-sub-list">
-            {data.bills.map((bill) => (
-              <div key={bill.id} className="finos-sub-item finos-row-between">
-                <div>
-                  <div className="finos-item-title">{bill.title}</div>
-                  <div className="finos-item-meta">{bill.due}</div>
+            {data.bills.map((bill) => {
+              const isPaid = Boolean(settledBills[bill.id]);
+              return (
+                <div key={bill.id} className="finos-sub-item finos-row-between">
+                  <div>
+                    <div className="finos-item-title">{bill.title}</div>
+                    <div className="finos-item-meta">{isPaid ? 'Paid' : bill.due}</div>
+                  </div>
+                  {isPaid ? (
+                    <span className="finos-status-tag settled">Paid</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() =>
+                        onTriggerPayment({
+                          id: bill.id,
+                          name: bill.title,
+                          upiId: bill.upiId,
+                          category: 'Household Utility',
+                          amount: bill.amount,
+                          note: `Bill payment: ${bill.title}`,
+                          initial: bill.title.charAt(0),
+                          billId: bill.id
+                        })
+                      }
+                    >
+                      <span>Pay ₹{formatINR(bill.amount)}</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="finos-action-pill"
-                  onClick={() =>
-                    onTriggerPayment({
-                      id: bill.id,
-                      name: bill.title,
-                      upiId: bill.upiId,
-                      category: 'Household Utility',
-                      amount: bill.amount,
-                      note: `Bill payment: ${bill.title}`,
-                      initial: bill.title.charAt(0)
-                    })
-                  }
-                >
-                  <span>Pay ₹{formatINR(bill.amount)}</span>
-                  <ArrowUpRight size={12} />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         );
       }
@@ -575,13 +640,24 @@ export default function DynamicPersonaModules({
         return (
           <div className="finos-sub-list">
             {data.buckets.map((bucket) => {
-              const pct = Math.min(100, Math.round((bucket.spent / bucket.limit) * 100));
+              const matchingTxns = transactions
+                .filter((t) => {
+                  const txt = `${t.category || ''} ${t.merchant?.name || ''}`.toLowerCase();
+                  const lbl = bucket.label.toLowerCase();
+                  if (lbl.includes('allowance') && /allowance|family|child/i.test(txt)) return true;
+                  if (lbl.includes('grocer') && /grocer|mart|fresh/i.test(txt)) return true;
+                  if (lbl.includes('utilit') && /utility|electricity|broadband|bill/i.test(txt)) return true;
+                  return false;
+                })
+                .reduce((s, t) => s + Number(t.amount || 0), 0);
+              const spent = matchingTxns > 0 ? matchingTxns : bucket.spent;
+              const pct = Math.min(100, Math.round((spent / bucket.limit) * 100));
               return (
                 <div key={bucket.label} className="finos-sub-item">
                   <div className="finos-row-between">
                     <span className="finos-item-title">{bucket.label}</span>
                     <span className="finos-item-meta">
-                      ₹{formatINR(bucket.spent)} / ₹{formatINR(bucket.limit)}
+                      ₹{formatINR(spent)} / ₹{formatINR(bucket.limit)}
                     </span>
                   </div>
                   <div className="finos-progress-track">
@@ -616,8 +692,25 @@ export default function DynamicPersonaModules({
       }
 
       case 'cash_flow_prediction': {
+        const bizTxns = transactions.filter(
+          (t) => t.entityId === 'business' || /sales|supplier|inventory/i.test(t.category || '')
+        );
+        const dynamicInflow = bizTxns
+          .filter((t) => t.type === 'credit')
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const dynamicOutflow = bizTxns
+          .filter((t) => t.type === 'debit')
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const computedBars =
+          bizTxns.length > 0
+            ? data.forecastBars.map((b, idx) => ({
+                ...b,
+                inflow: idx === 0 ? Math.max(b.inflow, dynamicInflow) : b.inflow,
+                outflow: idx === 1 ? Math.max(b.outflow, dynamicOutflow) : b.outflow
+              }))
+            : data.forecastBars;
         const maxVal = Math.max(
-          ...data.forecastBars.flatMap((b) => [b.inflow, b.outflow]),
+          ...computedBars.flatMap((b) => [b.inflow, b.outflow]),
           1
         );
         return (
@@ -629,12 +722,12 @@ export default function DynamicPersonaModules({
               </span>
               <span className="finos-status-tag pending">
                 <AlertTriangle size={10} style={{ marginRight: 3, verticalAlign: 'middle' }} />
-                Thu Dip Risk
+                {dynamicOutflow > dynamicInflow ? 'Outflow > Inflow' : 'Cash-Flow Watch'}
               </span>
             </div>
 
             <div className="finos-cashflow-bars">
-              {data.forecastBars.map((bar) => (
+              {computedBars.map((bar) => (
                 <div key={bar.day} className="cashflow-col">
                   <div className="cashflow-bar-pair">
                     <div
@@ -699,34 +792,43 @@ export default function DynamicPersonaModules({
       }
 
       case 'inventory_expenses': {
+        const settledExpenses = moduleState.settledExpenses || {};
         return (
           <div className="finos-sub-list">
-            {data.expenses.map((exp) => (
-              <div key={exp.id} className="finos-sub-item finos-row-between">
-                <div>
-                  <div className="finos-item-title">{exp.vendor}</div>
-                  <div className="finos-item-meta">{exp.item}</div>
+            {data.expenses.map((exp) => {
+              const isPaid = Boolean(settledExpenses[exp.id]);
+              return (
+                <div key={exp.id} className="finos-sub-item finos-row-between">
+                  <div>
+                    <div className="finos-item-title">{exp.vendor}</div>
+                    <div className="finos-item-meta">{isPaid ? 'Settled' : exp.item}</div>
+                  </div>
+                  {isPaid ? (
+                    <span className="finos-status-tag settled">Paid</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() =>
+                        onTriggerPayment({
+                          id: exp.id,
+                          name: exp.vendor,
+                          upiId: exp.upiId,
+                          category: 'Inventory Expense',
+                          amount: exp.amount,
+                          note: exp.item,
+                          initial: exp.vendor.charAt(0),
+                          expenseId: exp.id
+                        })
+                      }
+                    >
+                      <span>Pay ₹{formatINR(exp.amount)}</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="finos-action-pill"
-                  onClick={() =>
-                    onTriggerPayment({
-                      id: exp.id,
-                      name: exp.vendor,
-                      upiId: exp.upiId,
-                      category: 'Inventory Expense',
-                      amount: exp.amount,
-                      note: exp.item,
-                      initial: exp.vendor.charAt(0)
-                    })
-                  }
-                >
-                  <span>Pay ₹{formatINR(exp.amount)}</span>
-                  <ArrowUpRight size={12} />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         );
       }

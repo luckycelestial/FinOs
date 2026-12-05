@@ -4,10 +4,18 @@ export function getApiBaseUrl() {
   return (import.meta.env.VITE_FINOS_API_URL || '/api/v1').replace(/\/$/, '');
 }
 
+function readCsrfCookie() {
+  if (typeof document === 'undefined') return '';
+  const match = String(document.cookie || '').match(/(?:^|;\s*)finos_csrf=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 async function requestJson(path, options = {}) {
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? 2500;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const method = (options.method || 'GET').toUpperCase();
+  const csrf = method !== 'GET' && method !== 'HEAD' ? readCsrfCookie() : '';
 
   const externalSignal = options.signal;
   const onAbort = () => controller.abort();
@@ -21,9 +29,11 @@ async function requestJson(path, options = {}) {
 
   try {
     const response = await fetch(`${getApiBaseUrl()}${path}`, {
-      method: options.method || 'GET',
+      method,
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
         ...(options.headers || {})
       },
       body: options.body ? JSON.stringify(options.body) : undefined,
@@ -251,6 +261,80 @@ export const finosApi = {
     return requestJson(
       `/graph/${encodeURIComponent(profileId)}/business/party/${encodeURIComponent(partyId)}/settle`,
       { method: 'POST', body: {} }
+    );
+  },
+
+  fetchHealth() {
+    return requestJson('/health');
+  },
+
+  fetchAggregates(profileId, signal) {
+    return requestJson(`/aggregates/${encodeURIComponent(profileId)}`, { signal });
+  },
+
+  fetchSystemMetrics(signal) {
+    return requestJson('/system/metrics', { signal });
+  },
+
+  processOutbox() {
+    return requestJson('/system/outbox/process', { method: 'POST', body: {} });
+  },
+
+  runMinimization() {
+    return requestJson('/system/minimize', { method: 'POST', body: {} });
+  },
+
+  runArchival() {
+    return requestJson('/system/archive', { method: 'POST', body: {} });
+  },
+
+  runFailureLab(scenario) {
+    return requestJson('/system/failure-lab', { method: 'POST', body: { scenario } });
+  },
+
+  getExportCsvUrl(profileId) {
+    return `${getApiBaseUrl()}/transactions/${encodeURIComponent(profileId)}/export`;
+  },
+
+  register(payload) {
+    return requestJson('/auth/register', { method: 'POST', body: payload });
+  },
+
+  login(payload) {
+    return requestJson('/auth/login', { method: 'POST', body: payload });
+  },
+
+  demoLogin(profileId) {
+    return requestJson('/auth/demo-login', { method: 'POST', body: { profileId } });
+  },
+
+  logout() {
+    return requestJson('/auth/logout', { method: 'POST', body: {} });
+  },
+
+  getMe(signal) {
+    return requestJson('/auth/me', { signal });
+  },
+
+  refreshSession() {
+    return requestJson('/auth/refresh', { method: 'POST', body: {} });
+  },
+
+  listWorkspaceMembers(workspaceId) {
+    return requestJson(`/workspaces/${encodeURIComponent(workspaceId)}/members`);
+  },
+
+  addWorkspaceMember(workspaceId, payload) {
+    return requestJson(`/workspaces/${encodeURIComponent(workspaceId)}/members`, {
+      method: 'POST',
+      body: payload
+    });
+  },
+
+  revokeWorkspaceMember(workspaceId, userId) {
+    return requestJson(
+      `/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
     );
   }
 };

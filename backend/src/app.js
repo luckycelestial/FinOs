@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import {
   InMemoryDemoRepository,
@@ -15,8 +16,15 @@ import {
 } from './repositories/neo4jGraphRepository.js';
 import { DemoFinancialProvider } from './providers/demoFinancialProvider.js';
 import { createV1Router } from './routes/v1Routes.js';
+import { createAuthRouter } from './routes/authRoutes.js';
+import { createIngestRouter } from './ingestion/ingestRouter.js';
+import { AuthService } from './security/authService.js';
+import { KeyManager } from './security/keyManager.js';
+import { createKmsProvider } from './security/kmsProvider.js';
+import { attachAuthContext, requireCsrf } from './security/authMiddleware.js';
 import { demoGuard } from './middleware/demoGuard.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
+import { MetricsCollector } from './domain/metricsCollector.js';
 
 export function createApp(overrides = {}) {
   const config = overrides.env || env;
@@ -25,6 +33,24 @@ export function createApp(overrides = {}) {
   const graphRepo = overrides.graphRepo || new InMemoryGraphRepository();
   const financialProvider =
     overrides.financialProvider || new DemoFinancialProvider(profileRepo, eventRepo);
+  const metrics = overrides.metrics || new MetricsCollector();
+  const authService =
+    overrides.authService ||
+    new AuthService({
+      pool: profileRepo.pool || null,
+      profileRepo,
+      env: config
+    });
+  const keyManager =
+    overrides.keyManager ||
+    new KeyManager({
+      pool: profileRepo.pool || null,
+      kmsProvider: createKmsProvider(config),
+      authService
+    });
+  if (typeof profileRepo.setKeyManager === 'function') {
+    profileRepo.setKeyManager(keyManager);
+  }
 
   const app = express();
 
@@ -42,13 +68,44 @@ export function createApp(overrides = {}) {
         }
         return callback(new Error(`Origin not allowed by CORS: ${origin}`));
       },
+      credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type']
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Correlation-Id']
     })
   );
 
-  app.use(express.json({ limit: '256kb' }));
+  app.use(cookieParser());
+  const jsonParser = express.json({ limit: '256kb' });
+  app.use((req, res, next) => {
+    if (req.path === '/v1/ingest/webhook' || req.path === '/api/v1/ingest/webhook') {
+      return next();
+    }
+    return jsonParser(req, res, next);
+  });
+  app.use(attachAuthContext(authService));
+  app.use(requireCsrf(authService));
+  app.use((req, res, next) => {
+    const start = performance.now();
+    res.on('finish', () => {
+      metrics.recordRequest(performance.now() - start, res.statusCode);
+    });
+    next();
+  });
   app.use(demoGuard);
+
+  app.use(
+    '/v1/ingest',
+    createIngestRouter({ profileRepo, authService, env: config })
+  );
+  app.use(
+    '/api/v1/ingest',
+    createIngestRouter({ profileRepo, authService, env: config })
+  );
+
+  app.use(
+    '/api/v1',
+    createAuthRouter({ authService, env: config })
+  );
 
   app.use(
     '/api/v1',
@@ -57,6 +114,9 @@ export function createApp(overrides = {}) {
       eventRepo,
       graphRepo,
       financialProvider,
+      authService,
+      keyManager,
+      metrics,
       configVersion: config.CONFIG_VERSION
     })
   );
@@ -64,7 +124,7 @@ export function createApp(overrides = {}) {
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, profileRepo, eventRepo, graphRepo, financialProvider };
+  return { app, profileRepo, eventRepo, graphRepo, financialProvider, authService, keyManager };
 }
 
 export async function createConfiguredApp(overrides = {}) {

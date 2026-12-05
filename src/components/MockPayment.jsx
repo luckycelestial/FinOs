@@ -62,6 +62,7 @@ import PinPage from './PinPage';
 import ProcessingPage from './ProcessingPage';
 import PaymentSuccess from './PaymentSuccess';
 import TransactionHistoryModal from './TransactionHistoryModal';
+import InfrastructureConsoleModal from './InfrastructureConsoleModal';
 
 const STORAGE_KEY_LEDGERS = 'finos_profile_ledgers_v3';
 const STORAGE_KEY_STUDENT_PROFILE = 'finos_active_student_profile_v1';
@@ -186,6 +187,8 @@ export default function MockPayment() {
     }
   });
   const [onboardingLoading, setOnboardingLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authUser, setAuthUser] = useState(null);
   const [workspaceScreen, setWorkspaceScreen] = useState(null); // 'personal' | 'savings' | 'investments' | 'family' | 'business' | null
   const [enabledSpaces, setEnabledSpaces] = useState(() => ({
     personal: true,
@@ -259,6 +262,7 @@ export default function MockPayment() {
   const [isSecurityOpen, setIsSecurityOpen] = useState(false);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [isInfraOpen, setIsInfraOpen] = useState(false);
   const [forecastRefreshKey, setForecastRefreshKey] = useState(0);
   const [toastMsg, setToastMsg] = useState(null);
 
@@ -278,6 +282,49 @@ export default function MockPayment() {
   } = useFinancialContext(activeProfileId, activePersonaId);
 
   const { approvals, refreshApprovals } = useApprovalsSync(activeProfileId);
+
+  // Restore authenticated session or establish isolated demo session on named demo routes
+  useEffect(() => {
+    let cancelled = false;
+    async function syncSession() {
+      if (namedRoutePersona?.profileId) {
+        try {
+          const res = await finosApi.demoLogin(namedRoutePersona.profileId);
+          if (!cancelled && res?.user) setAuthUser(res.user);
+        } catch (_err) {
+          // Offline fallback
+        }
+        return;
+      }
+      try {
+        const me = await finosApi.getMe();
+        if (!cancelled && me?.user) {
+          setAuthUser(me.user);
+          const firstPid = me.user.authorizedProfileIds?.[0];
+          if (firstPid) {
+            setOnboardedUser((prev) =>
+              prev?.profileId === firstPid
+                ? prev
+                : {
+                    onboarded: true,
+                    profileId: firstPid,
+                    name: me.user.displayName,
+                    ageGroup: 'above_18',
+                    occupation: me.user.isDemo ? 'Demo Member' : 'FinOS Member',
+                    isDemo: me.user.isDemo
+                  }
+            );
+          }
+        }
+      } catch (_err) {
+        // Not signed in yet
+      }
+    }
+    syncSession();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Hydrate persistent state from Supabase PostgreSQL backend
   useEffect(() => {
@@ -328,37 +375,79 @@ export default function MockPayment() {
     };
   }, [activeProfileId, onboardedUser]);
 
-  const handleCompleteOnboarding = async ({ name, ageGroup, occupation, businessName }) => {
-    const targetProfileId = ageGroup === 'below_18' ? 'teenager' : 'professional';
+  const handleCompleteOnboarding = async ({ mode = 'demo', email, password, name, ageGroup, occupation, businessName, profileId }) => {
     setOnboardingLoading(true);
+    setAuthError('');
     try {
-      const res = await finosApi.onboardUser({
-        profileId: targetProfileId,
-        name,
-        ageGroup,
-        occupation,
-        businessName
-      });
-      if (res?.profile) {
-        setBackendProfile(res.profile);
+      let res;
+      if (mode === 'register') {
+        res = await finosApi.register({
+          email,
+          password,
+          displayName: name,
+          occupation,
+          ageGroup
+        });
+      } else if (mode === 'login') {
+        res = await finosApi.login({ email, password });
+      } else {
+        const targetDemoId = profileId || (ageGroup === 'below_18' ? 'teenager' : 'professional');
+        res = await finosApi.demoLogin(targetDemoId);
       }
-    } catch (_err) {
-      // Offline fallback still allows onboarding locally
-    } finally {
+
+      const verifiedUser = res?.user;
+      const resolvedPid = verifiedUser?.authorizedProfileIds?.[0] || profileId || 'professional';
+      setAuthUser(verifiedUser || null);
       const userObj = {
         onboarded: true,
-        profileId: targetProfileId,
-        name,
-        ageGroup,
-        occupation,
-        businessName
+        profileId: resolvedPid,
+        name: verifiedUser?.displayName || name || 'FinOS Member',
+        ageGroup: ageGroup || 'above_18',
+        occupation: occupation || 'FinOS Member',
+        businessName: businessName || 'My Workspace',
+        isDemo: Boolean(verifiedUser?.isDemo ?? mode === 'demo')
       };
       localStorage.setItem(STORAGE_KEY_ONBOARDED_USER, JSON.stringify(userObj));
       setOnboardedUser(userObj);
       setWorkspaceScreen(null);
       setNavTab('home');
+    } catch (err) {
+      if (mode === 'login' || mode === 'register') {
+        setAuthError(err.message || 'Authentication failed');
+      } else {
+        const targetProfileId = ageGroup === 'below_18' ? 'teenager' : 'professional';
+        const userObj = {
+          onboarded: true,
+          profileId: targetProfileId,
+          name: name || 'Demo User',
+          ageGroup: ageGroup || 'above_18',
+          occupation: occupation || 'Demo Member',
+          businessName: businessName || 'Demo Workspace',
+          isDemo: true
+        };
+        localStorage.setItem(STORAGE_KEY_ONBOARDED_USER, JSON.stringify(userObj));
+        setOnboardedUser(userObj);
+        setWorkspaceScreen(null);
+        setNavTab('home');
+      }
+    } finally {
       setOnboardingLoading(false);
     }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await finosApi.logout();
+    } catch (_err) {
+      // ignore
+    }
+    localStorage.removeItem(STORAGE_KEY_ONBOARDED_USER);
+    setAuthUser(null);
+    setOnboardedUser(null);
+    setBackendProfile(null);
+    setWorkspaceScreen(null);
+    setNavTab('home');
+    showToast('Signed out safely');
   };
 
   useEffect(() => {
@@ -932,6 +1021,32 @@ export default function MockPayment() {
           [pendingActionMeta.splitId]: true
         };
       }
+      if (pendingActionMeta?.emiId) {
+        nextModuleState.settledEmis = {
+          ...(nextModuleState.settledEmis || {}),
+          [pendingActionMeta.emiId]: true
+        };
+      }
+      if (pendingActionMeta?.billId) {
+        nextModuleState.settledBills = {
+          ...(nextModuleState.settledBills || {}),
+          [pendingActionMeta.billId]: true
+        };
+      }
+      if (pendingActionMeta?.expenseId) {
+        nextModuleState.settledExpenses = {
+          ...(nextModuleState.settledExpenses || {}),
+          [pendingActionMeta.expenseId]: true
+        };
+      }
+      if (pendingActionMeta?.sipFundId) {
+        nextModuleState.sipAdditions = {
+          ...(nextModuleState.sipAdditions || {}),
+          [pendingActionMeta.sipFundId]:
+            ((nextModuleState.sipAdditions || {})[pendingActionMeta.sipFundId] || 0) +
+            fromPaise(debitPaise)
+        };
+      }
 
       let extraTxns = [];
       const roundRule = nextModuleState.roundUpRule;
@@ -1223,6 +1338,117 @@ export default function MockPayment() {
     showToast(nextRule.enabled ? `UPI Round-Up ON (nearest ₹${nextRule.roundTo})` : 'UPI Round-Up turned OFF');
   };
 
+  const handleRedeemInvestment = async (fund, amount) => {
+    const redeemAmount = Math.max(0, Math.round(Number(amount || 0)));
+    if (!redeemAmount) return;
+    const redeemPaise = toPaise(redeemAmount);
+    soundFx.playSuccessChime();
+
+    const redeemTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amount: redeemAmount,
+        type: 'credit',
+        status: 'successful',
+        paymentSource: 'finos',
+        paymentMethod: 'SIP_REDEEM',
+        category: 'Investment Redemption',
+        entityId: 'internal_transfer',
+        merchant: {
+          id: `inv_${fund.id}`,
+          name: `Redeem: ${fund.name}`,
+          upiId: fund.upiId || 'sip.redeem@mock',
+          initial: 'I'
+        },
+        timestamp: new Date().toISOString(),
+        note: 'Redeemed to liquid balance'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const prevAdds = curr.moduleState?.sipAdditions || {};
+      updatedLedger = {
+        ...curr,
+        balancePaise: addPaise(curr.balancePaise, redeemPaise),
+        transactions: [redeemTxn, ...curr.transactions],
+        moduleState: {
+          ...curr.moduleState,
+          sipAdditions: {
+            ...prevAdds,
+            [fund.id]: (prevAdds[fund.id] || 0) - redeemAmount
+          }
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    trackEvent('payment_completed', 'investments', { fundId: fund.id, redeemAmount });
+    showToast(`Redeemed ₹${formatINR(redeemAmount)} from ${fund.name}`);
+  };
+
+  const handleCreateSipFund = ({ name, category, monthlySip }) => {
+    soundFx.playKeypadClick();
+    const newFund = {
+      id: `inv_custom_${Date.now().toString(36)}`,
+      name,
+      upiId: `${name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'sip'}@mock`,
+      category: category || 'Index',
+      value: 0,
+      monthlySip,
+      returnPct: '+12.5%'
+    };
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const existing = Array.isArray(curr.moduleState?.customFunds) ? curr.moduleState.customFunds : [];
+      updatedLedger = {
+        ...curr,
+        moduleState: {
+          ...curr.moduleState,
+          customFunds: [...existing, newFund]
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+    if (updatedLedger) pushDemoSnapshot(activeProfileId, updatedLedger);
+    showToast(`Started SIP "${name}" (₹${formatINR(monthlySip)}/mo)`);
+  };
+
+  const handleToggleSipPause = (fundId) => {
+    soundFx.playKeypadClick();
+    let updatedLedger = null;
+    let nowPaused = false;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const prevPaused = curr.moduleState?.sipPaused || {};
+      nowPaused = !prevPaused[fundId];
+      updatedLedger = {
+        ...curr,
+        moduleState: {
+          ...curr.moduleState,
+          sipPaused: {
+            ...prevPaused,
+            [fundId]: nowPaused
+          }
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+    if (updatedLedger) pushDemoSnapshot(activeProfileId, updatedLedger);
+    showToast(nowPaused ? 'SIP paused' : 'SIP resumed');
+  };
+
   const handleResolveApproval = async (req, decision) => {
     soundFx.playKeypadClick();
     try {
@@ -1417,11 +1643,12 @@ export default function MockPayment() {
     showToast(`Collected ₹${formatINR(invoice.amount)} from ${invoice.client}`);
   };
 
-  const handleSimulateIncoming = (amount) => {
+  const handleSimulateIncoming = async (amount, sourceLabel = null) => {
     const creditPaise = toPaise(amount);
     if (creditPaise <= 0) return;
     soundFx.playSuccessChime();
 
+    const isBiz = Boolean(sourceLabel) || activeProfileId === 'velraj' || activeProfileId === 'business';
     const creditTxn = normalizeClientTransaction(
       {
         txnId: generateDemoTxnId(),
@@ -1430,16 +1657,17 @@ export default function MockPayment() {
         type: 'credit',
         status: 'successful',
         paymentSource: 'finos',
-        category: 'QR Collection',
+        category: sourceLabel ? 'Sales' : 'QR Collection',
+        entityId: isBiz ? 'business' : 'personal',
         merchant: {
           id: `in_${Date.now()}`,
-          name: 'QR Customer',
+          name: sourceLabel || 'QR Customer',
           upiId: 'customer.demo@mock',
           avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-          initial: 'Q'
+          initial: (sourceLabel || 'Q').charAt(0).toUpperCase()
         },
         timestamp: new Date().toISOString(),
-        note: 'Incoming UPI QR payment'
+        note: sourceLabel ? `Customer settlement: ${sourceLabel}` : 'Incoming UPI QR payment'
       },
       activeProfileId
     );
@@ -1458,10 +1686,26 @@ export default function MockPayment() {
       };
     });
 
-    if (updatedLedger) {
-      pushDemoSnapshot(activeProfileId, updatedLedger);
-      setForecastRefreshKey((k) => k + 1);
+    try {
+      await finosApi.createTransaction(activeProfileId, {
+        txnId: creditTxn.txnId,
+        type: 'credit',
+        amountPaise: creditTxn.amountPaise,
+        paymentSource: 'finos',
+        category: creditTxn.category,
+        entityId: creditTxn.entityId,
+        note: creditTxn.note,
+        status: 'successful',
+        paymentMethod: 'UPI_QR',
+        idempotencyKey: creditTxn.idempotencyKey,
+        merchant: creditTxn.merchant
+      });
+    } catch (_err) {
+      if (updatedLedger) {
+        pushDemoSnapshot(activeProfileId, updatedLedger);
+      }
     }
+    setForecastRefreshKey((k) => k + 1);
     trackEvent('payment_completed', 'receive_money', { type: 'credit', amount });
     showToast(`Received +₹${formatINR(amount)}`);
   };
@@ -1476,10 +1720,19 @@ export default function MockPayment() {
         t.txnId === txn.txnId
           ? {
               ...t,
+              ledgerCategory: t.ledgerCategory || t.category,
               ...(typeof note === 'string' ? { note } : {}),
               ...(category ? { category } : {}),
               ...(entityId ? { entityId, entityType: entityId } : {}),
-              ambiguous: false
+              ambiguous: false,
+              categoryDecision: {
+                ...(t.categoryDecision || {}),
+                finalCategory: category || t.category,
+                stage: 'user_correction',
+                reasonCode: 'learned_from_correction',
+                reasonDetail: 'learned from your correction',
+                needsUserInput: false
+              }
             }
           : t
       );
@@ -1488,11 +1741,28 @@ export default function MockPayment() {
     });
 
     try {
-      await finosApi.updateTransaction(activeProfileId, txn.txnId, {
+      const patched = await finosApi.updateTransaction(activeProfileId, txn.txnId, {
         note,
         category,
         entityId
       });
+      if (patched?.transaction?.categoryDecision) {
+        setLedgers((prev) => {
+          const curr = prev[activeProfileId];
+          if (!curr) return prev;
+          return {
+            ...prev,
+            [activeProfileId]: {
+              ...curr,
+              transactions: curr.transactions.map((t) =>
+                t.txnId === txn.txnId
+                  ? { ...t, categoryDecision: patched.transaction.categoryDecision }
+                  : t
+              )
+            }
+          };
+        });
+      }
     } catch (_err) {
       // Local fallback applies
     }
@@ -1801,6 +2071,7 @@ export default function MockPayment() {
               <OnboardingScreen
                 onComplete={handleCompleteOnboarding}
                 loading={onboardingLoading}
+                authError={authError}
               />
             ) : (
               <>
@@ -1850,11 +2121,17 @@ export default function MockPayment() {
 
                 {paymentStep === 'idle' && workspaceScreen === 'investments' && (
                   <InvestmentsScreen
+                    profileId={activeProfileId}
+                    personaId={personaConfig.id}
                     balance={activeBalanceRupees}
                     transactions={activeLedger.transactions}
                     moduleState={activeLedger.moduleState}
                     onBack={() => setWorkspaceScreen('personal')}
                     onTriggerPayment={handleTriggerModulePayment}
+                    onRedeemInvestment={handleRedeemInvestment}
+                    onCreateSipFund={handleCreateSipFund}
+                    onToggleSipPause={handleToggleSipPause}
+                    onOpenSavings={() => setWorkspaceScreen('savings')}
                     onOpenTotalInsights={() => {
                       setWorkspaceScreen(null);
                       setNavTab('insights');
@@ -2001,9 +2278,13 @@ export default function MockPayment() {
                         backendProfile={backendProfile}
                         pinnedFeatures={pinnedFeatures}
                         enabledSpaces={enabledSpaces}
+                        onCreateGoal={handleCreateGoal}
                         onToggleSpace={handleToggleSpace}
                         onSaveSettings={handleSaveProfileSettings}
                         onTogglePinFeature={handleTogglePinAndSync}
+                        onOpenInfraConsole={() => setIsInfraOpen(true)}
+                        onLogout={!namedRoutePersona ? handleLogout : null}
+                        authUser={authUser}
                         onToast={showToast}
                       />
                     ) : (
@@ -2268,6 +2549,12 @@ export default function MockPayment() {
         onClose={() => setIsAssistantOpen(false)}
         profileId={activeProfileId}
         personaConfig={personaConfig}
+      />
+
+      <InfrastructureConsoleModal
+        isOpen={isInfraOpen}
+        onClose={() => setIsInfraOpen(false)}
+        profileId={activeProfileId}
       />
 
       {toastMsg && (
