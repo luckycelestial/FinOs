@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../src/app.js';
+import { getDemoToken, authHeaders } from './_authHelper.js';
 
 async function startTestServer() {
   const { app } = createApp();
@@ -18,14 +19,17 @@ test('Age group & controlMode are immutable; Below 18 locks parental controls an
   const srv = await startTestServer();
 
   try {
+    const tokStudent = await getDemoToken(srv.baseUrl, 'student_hostel');
+    const tokTeen = await getDemoToken(srv.baseUrl, 'teenager');
+
     // 1. Verify route alias resolution for student & teen
-    const aliasRes = await fetch(`${srv.baseUrl}/profiles/student`);
+    const aliasRes = await fetch(`${srv.baseUrl}/profiles/student`, { headers: authHeaders(tokStudent) });
     assert.equal(aliasRes.status, 200);
     const aliasBody = await aliasRes.json();
     assert.equal(aliasBody.profile.profileId, 'student_hostel');
     assert.equal(aliasBody.profile.identity.ageGroup, 'above_18');
 
-    const teenRes = await fetch(`${srv.baseUrl}/profiles/teen`);
+    const teenRes = await fetch(`${srv.baseUrl}/profiles/teen`, { headers: authHeaders(tokTeen) });
     assert.equal(teenRes.status, 200);
     const teenBody = await teenRes.json();
     assert.equal(teenBody.profile.profileId, 'teenager');
@@ -35,14 +39,14 @@ test('Age group & controlMode are immutable; Below 18 locks parental controls an
     // 2. Teenager (Below 18) CANNOT change controlMode/ageGroup to above_18 / own_controlled
     const escapeAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ controlMode: 'own_controlled' })
     });
     assert.equal(escapeAttempt.status, 403);
 
     const ageGroupAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ ageGroup: 'above_18' })
     });
     assert.equal(ageGroupAttempt.status, 403);
@@ -50,14 +54,14 @@ test('Age group & controlMode are immutable; Below 18 locks parental controls an
     // Teenager (Below 18) CANNOT raise guardian approvalThreshold or add adult family members
     const limitAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ approvalThreshold: 25000 })
     });
     assert.equal(limitAttempt.status, 403);
 
     const familyAttempt = await fetch(`${srv.baseUrl}/profiles/teen/settings`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         familyMembers: [
           {
@@ -75,7 +79,7 @@ test('Age group & controlMode are immutable; Below 18 locks parental controls an
     // Preflight over Rs 500 threshold still requires parental approval for teenager
     const preflightBlockedRes = await fetch(`${srv.baseUrl}/payments/assess`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         profileId: 'teen',
         amountPaise: 75000,
@@ -90,7 +94,7 @@ test('Age group & controlMode are immutable; Below 18 locks parental controls an
     // 3. Above 18 (Own Controlled) profile ALSO cannot switch down to parental_controlled
     const downgradeAttempt = await fetch(`${srv.baseUrl}/profiles/student/settings`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokStudent, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ controlMode: 'parental_controlled' })
     });
     assert.equal(downgradeAttempt.status, 403);
@@ -98,7 +102,7 @@ test('Age group & controlMode are immutable; Below 18 locks parental controls an
     // 4. Above 18 (Own Controlled) user can customize identity, family members, goals & pinned features
     const over18Res = await fetch(`${srv.baseUrl}/profiles/student/settings`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokStudent, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         displayName: 'Arjun (Own Controlled)',
         occupation: 'Software Intern & Freelancer',
@@ -143,7 +147,7 @@ test('Age group & controlMode are immutable; Below 18 locks parental controls an
     // Preflight for Rs 750 proceeds without parental approval for Own Controlled account
     const preflightAllowedRes = await fetch(`${srv.baseUrl}/payments/assess`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokStudent, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         profileId: 'student',
         amountPaise: 75000,

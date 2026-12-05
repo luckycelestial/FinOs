@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../src/app.js';
+import { getDemoToken, authHeaders } from './_authHelper.js';
 import { toPaise } from '../src/domain/money.js';
 import { assessPayment } from '../src/domain/preflightEngine.js';
 import { generateFinancialForecast } from '../src/domain/forecastEngine.js';
@@ -217,10 +218,15 @@ test('Stage 2 HTTP endpoints work end-to-end (preflight, forecast, approvals, as
   const baseUrl = `http://127.0.0.1:${port}/api/v1`;
 
   try {
+    const tokTeen = await getDemoToken(baseUrl, 'teenager');
+    const tokParent = await getDemoToken(baseUrl, 'parent');
+    const tokBiz = await getDemoToken(baseUrl, 'business');
+    const tokStudent = await getDemoToken(baseUrl, 'student_hostel');
+
     // 1. Preflight assess
     const assessRes = await fetch(`${baseUrl}/payments/assess`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         profileId: 'teenager',
         amountPaise: toPaise(650),
@@ -235,7 +241,7 @@ test('Stage 2 HTTP endpoints work end-to-end (preflight, forecast, approvals, as
     // 2. Create approval -> Parent resolves -> Complete once
     const createAppRes = await fetch(`${baseUrl}/approvals`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         teenProfileId: 'teenager',
         parentProfileId: 'parent',
@@ -250,14 +256,14 @@ test('Stage 2 HTTP endpoints work end-to-end (preflight, forecast, approvals, as
 
     const resolveRes = await fetch(`${baseUrl}/approvals/${createdApp.requestId}/resolve`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokParent, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ actorProfileId: 'parent', decision: 'approved' })
     });
     assert.equal(resolveRes.status, 200);
 
     const completeRes = await fetch(`${baseUrl}/approvals/${createdApp.requestId}/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         merchantUpiId: 'hobbydemo@mock',
         amountPaise: toPaise(650),
@@ -269,7 +275,7 @@ test('Stage 2 HTTP endpoints work end-to-end (preflight, forecast, approvals, as
     // Replay must return 409
     const replayRes = await fetch(`${baseUrl}/approvals/${createdApp.requestId}/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokTeen, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         merchantUpiId: 'hobbydemo@mock',
         amountPaise: toPaise(650),
@@ -279,14 +285,14 @@ test('Stage 2 HTTP endpoints work end-to-end (preflight, forecast, approvals, as
     assert.equal(replayRes.status, 409);
 
     // 3. Forecast + Simulate
-    const fcRes = await fetch(`${baseUrl}/context/business/forecast`);
+    const fcRes = await fetch(`${baseUrl}/context/business/forecast`, { headers: authHeaders(tokBiz) });
     assert.equal(fcRes.status, 200);
     const fcBody = await fcRes.json();
     assert.equal(fcBody.weekly13.length, 13);
 
     const simRes = await fetch(`${baseUrl}/context/business/forecast/simulate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokBiz, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ type: 'collect_invoice' })
     });
     assert.equal(simRes.status, 200);
@@ -296,7 +302,7 @@ test('Stage 2 HTTP endpoints work end-to-end (preflight, forecast, approvals, as
     // 4. Assistant query
     const astRes = await fetch(`${baseUrl}/assistant/query`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokStudent, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ profileId: 'student_hostel', question: 'Can I afford ₹450?' })
     });
     assert.equal(astRes.status, 200);

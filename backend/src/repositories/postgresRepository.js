@@ -17,10 +17,23 @@ import {
   buildCategoryDecisionRecord,
   resolveLatestDecisionsByTxn
 } from '../domain/categorizationEngine.js';
+import { withRlsTransaction } from '../security/rlsContext.js';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/schema.sql');
+const SECURITY_SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/security_schema.sql');
+
+function deriveAppPoolUrl(databaseUrl) {
+  try {
+    const parsed = new URL(databaseUrl);
+    parsed.username = 'finos_app_user';
+    parsed.password = 'finos_app_secret_pw';
+    return parsed.toString();
+  } catch (_err) {
+    return databaseUrl;
+  }
+}
 
 function mapTxnRow(row) {
   return normalizeTransaction(
@@ -79,9 +92,10 @@ function mapApprovalRow(row) {
 }
 
 export class PostgresFinosRepository extends ProfileRepository {
-  constructor(databaseUrl) {
+  constructor(databaseUrl, appDatabaseUrl = null) {
     super();
     this.pool = new Pool({ connectionString: databaseUrl });
+    this.appPool = new Pool({ connectionString: appDatabaseUrl || deriveAppPoolUrl(databaseUrl) });
     this.storageType = 'postgresql';
   }
 
@@ -95,6 +109,10 @@ export class PostgresFinosRepository extends ProfileRepository {
   async initAndSeedIfEmpty() {
     const schemaSql = fs.readFileSync(SCHEMA_SQL_PATH, 'utf8');
     await this.pool.query(schemaSql);
+    if (fs.existsSync(SECURITY_SCHEMA_SQL_PATH)) {
+      const secSql = fs.readFileSync(SECURITY_SCHEMA_SQL_PATH, 'utf8');
+      await this.pool.query(secSql);
+    }
 
     const countRes = await this.pool.query('SELECT COUNT(*)::int AS cnt FROM finos_profiles');
     if (countRes.rows[0].cnt === 0) {
@@ -342,29 +360,39 @@ export class PostgresFinosRepository extends ProfileRepository {
 
   async getProfileById(profileId) {
     const resolved = this.resolveProfileId(profileId);
-    const profRes = await this.pool.query(
-      'SELECT * FROM finos_profiles WHERE profile_id = $1',
-      [resolved]
-    );
-    if (profRes.rowCount === 0) return null;
-    const row = profRes.rows[0];
-    const txns = await this.listTransactions(resolved);
+    return withRlsTransaction(this.appPool, async (client) => {
+      const profRes = await client.query(
+        'SELECT * FROM finos_profiles WHERE profile_id = $1',
+        [resolved]
+      );
+      if (profRes.rowCount === 0) return null;
+      const row = profRes.rows[0];
+      const txnsRes = await client.query(
+        'SELECT * FROM finos_transactions WHERE profile_id = $1 ORDER BY timestamp DESC LIMIT 250',
+        [resolved]
+      );
+      const txns = txnsRes.rows.map(mapTxnRow);
 
-    return {
-      profileId: row.profile_id,
-      displayName: row.display_name,
-      subtitle: row.subtitle,
-      identity: row.identity,
-      permissions: row.permissions,
-      intent: row.intent,
-      familyMembers: row.family_members || [],
-      financialSnapshot: {
-        balancePaise: Number(row.balance_paise),
-        updatedAt: new Date(row.updated_at).toISOString(),
-        transactions: txns,
-        modules: row.modules || {}
-      }
-    };
+      return {
+        profileId: row.profile_id,
+        displayName: row.display_name,
+        subtitle: row.subtitle,
+        identity: row.identity,
+        permissions: row.permissions,
+        intent: row.intent,
+        familyMembers: row.family_members,
+        lastRankedOrder: row.last_ranked_order,
+        isDemo: row.is_demo !== false,
+        workspaceId: row.workspace_id || null,
+        ownerUserId: row.owner_user_id || null,
+        financialSnapshot: {
+          balancePaise: Number(row.balance_paise),
+          updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),
+          transactions: txns,
+          modules: row.modules || {}
+        }
+      };
+    });
   }
 
   async updatePreferences(profileId, preferences) {
@@ -937,30 +965,31 @@ export class PostgresFinosRepository extends ProfileRepository {
     };
     const orderBy = sortMap[query.sortBy] || sortMap.newest;
 
-    const rowsRes = await this.pool.query(
-      `SELECT *, COUNT(*) OVER() AS full_count
-       FROM finos_transactions
-       WHERE ${whereSql}
-       ORDER BY ${orderBy}
-       LIMIT $${pIdx} OFFSET $${pIdx + 1}`,
-      [...params, limit, offset]
-    );
+    const { rowsRes, sumRes } = await withRlsTransaction(this.appPool, async (client) => {
+      const rows = await client.query(
+        `SELECT *, COUNT(*) OVER() AS full_count
+         FROM finos_transactions
+         WHERE ${whereSql}
+         ORDER BY ${orderBy}
+         LIMIT $${pIdx} OFFSET $${pIdx + 1}`,
+        [...params, limit, offset]
+      );
+      const sum = await client.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE status = 'successful')::int AS successful_count,
+           COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count,
+           COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
+           COALESCE(SUM(amount_paise) FILTER (WHERE status = 'successful' AND type = 'debit'), 0)::bigint AS total_expenses_paise,
+           COALESCE(SUM(amount_paise) FILTER (WHERE status = 'successful' AND type = 'credit'), 0)::bigint AS total_income_paise
+         FROM finos_transactions
+         WHERE ${whereSql}`,
+        params
+      );
+      return { rowsRes: rows, sumRes: sum };
+    });
 
     const totalCount = rowsRes.rowCount > 0 ? Number(rowsRes.rows[0].full_count) : 0;
     const items = rowsRes.rows.map(mapTxnRow);
-
-    // Summary from SQL aggregation (or monthly aggregate cache when unfiltered)
-    const sumRes = await this.pool.query(
-      `SELECT
-         COUNT(*) FILTER (WHERE status = 'successful')::int AS successful_count,
-         COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count,
-         COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
-         COALESCE(SUM(amount_paise) FILTER (WHERE status = 'successful' AND type = 'debit'), 0)::bigint AS total_expenses_paise,
-         COALESCE(SUM(amount_paise) FILTER (WHERE status = 'successful' AND type = 'credit'), 0)::bigint AS total_income_paise
-       FROM finos_transactions
-       WHERE ${whereSql}`,
-      params
-    );
 
     const s = sumRes.rows[0] || {};
     const totalExpensesPaise = Number(s.total_expenses_paise || 0);
@@ -1043,9 +1072,7 @@ export class PostgresFinosRepository extends ProfileRepository {
   // O(1) incremental transaction write: inserts single txn + partitioned copy + aggregates + outbox atomically
   async appendTransactionIncremental(profileId, t, nextBalancePaise) {
     const resolved = this.resolveProfileId(profileId);
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+    await withRlsTransaction(this.appPool, async (client) => {
       await client.query(
         `INSERT INTO finos_transactions
           (txn_id, profile_id, entity_id, bank_account_id, bank_account_label, payment_source, type, amount_paise, currency, merchant, category, subcategory, note, timestamp, status, status_history, utr, payment_method, idempotency_key, original_txn_id, refunded_by_txn_id, ingestion_source, balance_applied, ambiguous, simulated)
@@ -1085,15 +1112,8 @@ export class PostgresFinosRepository extends ProfileRepository {
         eventType: 'transaction_recorded',
         payload: { profileId: resolved, amountPaise: t.amountPaise, status: t.status, category: t.category }
       });
-
-      await client.query('COMMIT');
-      await this.invalidateContextCache(resolved);
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
+    await this.invalidateContextCache(resolved);
     return t;
   }
 
@@ -1130,34 +1150,36 @@ export class PostgresFinosRepository extends ProfileRepository {
 
   async getAggregates(profileId) {
     const resolved = this.resolveProfileId(profileId);
-    const [daily, monthly, weeklyView] = await Promise.all([
-      this.pool.query(
-        'SELECT day_date, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_daily_aggregates WHERE profile_id = $1 ORDER BY day_date DESC LIMIT 31',
-        [resolved]
-      ),
-      this.pool.query(
-        'SELECT month_key, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_monthly_aggregates WHERE profile_id = $1 ORDER BY month_key DESC LIMIT 12',
-        [resolved]
-      ),
-      this.rebuildWeeklyAggregates(resolved)
-    ]);
-    return {
-      daily: daily.rows.map((r) => ({
-        dayDate: r.day_date,
-        txnCount: Number(r.txn_count),
-        totalDebitPaise: Number(r.total_debit_paise),
-        totalCreditPaise: Number(r.total_credit_paise),
-        categories: r.categories || {}
-      })),
-      monthly: monthly.rows.map((r) => ({
-        monthKey: r.month_key,
-        txnCount: Number(r.txn_count),
-        totalDebitPaise: Number(r.total_debit_paise),
-        totalCreditPaise: Number(r.total_credit_paise),
-        categories: r.categories || {}
-      })),
-      weekly: weeklyView
-    };
+    return withRlsTransaction(this.appPool, async (client) => {
+      const [daily, monthly, weeklyView] = await Promise.all([
+        client.query(
+          'SELECT day_date, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_daily_aggregates WHERE profile_id = $1 ORDER BY day_date DESC LIMIT 31',
+          [resolved]
+        ),
+        client.query(
+          'SELECT month_key, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_monthly_aggregates WHERE profile_id = $1 ORDER BY month_key DESC LIMIT 12',
+          [resolved]
+        ),
+        this.rebuildWeeklyAggregates(resolved)
+      ]);
+      return {
+        daily: daily.rows.map((r) => ({
+          dayDate: r.day_date,
+          txnCount: Number(r.txn_count),
+          totalDebitPaise: Number(r.total_debit_paise),
+          totalCreditPaise: Number(r.total_credit_paise),
+          categories: r.categories || {}
+        })),
+        monthly: monthly.rows.map((r) => ({
+          monthKey: r.month_key,
+          txnCount: Number(r.txn_count),
+          totalDebitPaise: Number(r.total_debit_paise),
+          totalCreditPaise: Number(r.total_credit_paise),
+          categories: r.categories || {}
+        })),
+        weekly: weeklyView
+      };
+    });
   }
 
   async getSavedForecast(profileId) {
@@ -1184,31 +1206,37 @@ export class PostgresFinosRepository extends ProfileRepository {
 
   async getContextCache(profileId, configVersion) {
     const resolved = this.resolveProfileId(profileId);
-    const res = await this.pool.query(
-      `SELECT payload, computed_at FROM finos_context_cache
-       WHERE profile_id = $1 AND config_version = $2 AND expires_at > NOW()`,
-      [resolved, configVersion]
-    );
-    return res.rowCount > 0 ? res.rows[0].payload : null;
+    return withRlsTransaction(this.appPool, async (client) => {
+      const res = await client.query(
+        `SELECT payload, computed_at FROM finos_context_cache
+         WHERE profile_id = $1 AND config_version = $2 AND expires_at > NOW()`,
+        [resolved, configVersion]
+      );
+      return res.rowCount > 0 ? res.rows[0].payload : null;
+    });
   }
 
   async setContextCache(profileId, configVersion, payload, ttlSeconds = 60) {
     const resolved = this.resolveProfileId(profileId);
-    await this.pool.query(
-      `INSERT INTO finos_context_cache (profile_id, config_version, payload, computed_at, expires_at)
-       VALUES ($1, $2, $3, NOW(), NOW() + ($4 || ' seconds')::interval)
-       ON CONFLICT (profile_id) DO UPDATE SET
-         config_version = EXCLUDED.config_version,
-         payload = EXCLUDED.payload,
-         computed_at = NOW(),
-         expires_at = EXCLUDED.expires_at`,
-      [resolved, configVersion, JSON.stringify(payload), String(ttlSeconds)]
-    );
+    await withRlsTransaction(this.appPool, async (client) => {
+      await client.query(
+        `INSERT INTO finos_context_cache (profile_id, config_version, payload, computed_at, expires_at)
+         VALUES ($1, $2, $3, NOW(), NOW() + ($4 || ' seconds')::interval)
+         ON CONFLICT (profile_id) DO UPDATE SET
+           config_version = EXCLUDED.config_version,
+           payload = EXCLUDED.payload,
+           computed_at = NOW(),
+           expires_at = EXCLUDED.expires_at`,
+        [resolved, configVersion, JSON.stringify(payload), String(ttlSeconds)]
+      );
+    });
   }
 
   async invalidateContextCache(profileId) {
     const resolved = this.resolveProfileId(profileId);
-    await this.pool.query('DELETE FROM finos_context_cache WHERE profile_id = $1', [resolved]);
+    await withRlsTransaction(this.appPool, async (client) => {
+      await client.query('DELETE FROM finos_context_cache WHERE profile_id = $1', [resolved]);
+    });
   }
 }
 
@@ -1220,37 +1248,41 @@ export class PostgresEventRepository extends EventRepository {
 
   async listEventsByProfile(profileId) {
     const resolved = this.pgRepo.resolveProfileId(profileId);
-    const res = await this.pgRepo.pool.query(
-      'SELECT * FROM finos_events WHERE profile_id = $1 ORDER BY timestamp DESC LIMIT 250',
-      [resolved]
-    );
-    return res.rows.map((r) => ({
-      eventId: r.event_id,
-      profileId: r.profile_id,
-      eventType: r.event_type,
-      featureId: r.feature_id,
-      timestamp: new Date(r.timestamp).toISOString(),
-      metadata: r.metadata || {},
-      rankingWeightMultiplier: Number(r.ranking_weight_multiplier ?? 1.0)
-    }));
+    return withRlsTransaction(this.pgRepo.appPool, async (client) => {
+      const res = await client.query(
+        'SELECT * FROM finos_events WHERE profile_id = $1 ORDER BY timestamp DESC LIMIT 250',
+        [resolved]
+      );
+      return res.rows.map((r) => ({
+        eventId: r.event_id,
+        profileId: r.profile_id,
+        eventType: r.event_type,
+        featureId: r.feature_id,
+        timestamp: new Date(r.timestamp).toISOString(),
+        metadata: r.metadata || {},
+        rankingWeightMultiplier: Number(r.ranking_weight_multiplier ?? 1.0)
+      }));
+    });
   }
 
   async appendEvent(event) {
     const resolved = this.pgRepo.resolveProfileId(event.profileId);
-    await this.pgRepo.pool.query(
-      `INSERT INTO finos_events (event_id, profile_id, event_type, feature_id, timestamp, metadata, ranking_weight_multiplier)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT (event_id) DO NOTHING`,
-      [
-        event.eventId,
-        resolved,
-        event.eventType,
-        event.featureId || null,
-        event.timestamp,
-        JSON.stringify(event.metadata || {}),
-        event.rankingWeightMultiplier ?? 1.0
-      ]
-    );
+    await withRlsTransaction(this.pgRepo.appPool, async (client) => {
+      await client.query(
+        `INSERT INTO finos_events (event_id, profile_id, event_type, feature_id, timestamp, metadata, ranking_weight_multiplier)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (event_id) DO NOTHING`,
+        [
+          event.eventId,
+          resolved,
+          event.eventType,
+          event.featureId || null,
+          event.timestamp,
+          JSON.stringify(event.metadata || {}),
+          event.rankingWeightMultiplier ?? 1.0
+        ]
+      );
+    });
     return { ...event, profileId: resolved };
   }
 }

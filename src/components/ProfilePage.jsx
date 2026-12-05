@@ -35,6 +35,8 @@ export function ProfilePage({
   onSaveSettings,
   onTogglePinFeature,
   onOpenInfraConsole,
+  onLogout,
+  authUser,
   onToast
 }) {
   const initialControlMode =
@@ -556,6 +558,27 @@ export function ProfilePage({
       )}
 
       {/* Quick Persona Profiles */}
+      {onLogout && (
+        <section className="finos-profile-card compact">
+          <div className="finos-row-between">
+            <div>
+              <strong style={{ fontSize: '0.88rem', color: 'var(--finos-text)' }}>
+                Active Session ({authUser?.isDemo ? 'Isolated Demo' : 'Authenticated'})
+              </strong>
+              <p className="finos-item-meta">
+                {authUser?.email || profileId} · Roles: {(authUser?.roles || ['owner']).join(', ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="finos-action-pill decline"
+              onClick={onLogout}
+            >
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </section>
+      )}
       <section className="finos-profile-card compact">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
           <strong style={{ fontSize: '0.78rem', color: 'var(--finos-text)' }}>Demo Persona Profiles</strong>

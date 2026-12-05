@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import {
   InMemoryDemoRepository,
@@ -15,6 +16,9 @@ import {
 } from './repositories/neo4jGraphRepository.js';
 import { DemoFinancialProvider } from './providers/demoFinancialProvider.js';
 import { createV1Router } from './routes/v1Routes.js';
+import { createAuthRouter } from './routes/authRoutes.js';
+import { AuthService } from './security/authService.js';
+import { attachAuthContext, requireCsrf } from './security/authMiddleware.js';
 import { demoGuard } from './middleware/demoGuard.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { MetricsCollector } from './domain/metricsCollector.js';
@@ -27,6 +31,13 @@ export function createApp(overrides = {}) {
   const financialProvider =
     overrides.financialProvider || new DemoFinancialProvider(profileRepo, eventRepo);
   const metrics = overrides.metrics || new MetricsCollector();
+  const authService =
+    overrides.authService ||
+    new AuthService({
+      pool: profileRepo.pool || null,
+      profileRepo,
+      env: config
+    });
 
   const app = express();
 
@@ -44,12 +55,16 @@ export function createApp(overrides = {}) {
         }
         return callback(new Error(`Origin not allowed by CORS: ${origin}`));
       },
+      credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type']
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Correlation-Id']
     })
   );
 
+  app.use(cookieParser());
   app.use(express.json({ limit: '256kb' }));
+  app.use(attachAuthContext(authService));
+  app.use(requireCsrf(authService));
   app.use((req, res, next) => {
     const start = performance.now();
     res.on('finish', () => {
@@ -61,11 +76,17 @@ export function createApp(overrides = {}) {
 
   app.use(
     '/api/v1',
+    createAuthRouter({ authService, env: config })
+  );
+
+  app.use(
+    '/api/v1',
     createV1Router({
       profileRepo,
       eventRepo,
       graphRepo,
       financialProvider,
+      authService,
       metrics,
       configVersion: config.CONFIG_VERSION
     })
@@ -74,7 +95,7 @@ export function createApp(overrides = {}) {
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, profileRepo, eventRepo, graphRepo, financialProvider };
+  return { app, profileRepo, eventRepo, graphRepo, financialProvider, authService };
 }
 
 export async function createConfiguredApp(overrides = {}) {

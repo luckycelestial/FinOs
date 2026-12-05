@@ -187,6 +187,8 @@ export default function MockPayment() {
     }
   });
   const [onboardingLoading, setOnboardingLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authUser, setAuthUser] = useState(null);
   const [workspaceScreen, setWorkspaceScreen] = useState(null); // 'personal' | 'savings' | 'investments' | 'family' | 'business' | null
   const [enabledSpaces, setEnabledSpaces] = useState(() => ({
     personal: true,
@@ -281,6 +283,49 @@ export default function MockPayment() {
 
   const { approvals, refreshApprovals } = useApprovalsSync(activeProfileId);
 
+  // Restore authenticated session or establish isolated demo session on named demo routes
+  useEffect(() => {
+    let cancelled = false;
+    async function syncSession() {
+      if (namedRoutePersona?.profileId) {
+        try {
+          const res = await finosApi.demoLogin(namedRoutePersona.profileId);
+          if (!cancelled && res?.user) setAuthUser(res.user);
+        } catch (_err) {
+          // Offline fallback
+        }
+        return;
+      }
+      try {
+        const me = await finosApi.getMe();
+        if (!cancelled && me?.user) {
+          setAuthUser(me.user);
+          const firstPid = me.user.authorizedProfileIds?.[0];
+          if (firstPid) {
+            setOnboardedUser((prev) =>
+              prev?.profileId === firstPid
+                ? prev
+                : {
+                    onboarded: true,
+                    profileId: firstPid,
+                    name: me.user.displayName,
+                    ageGroup: 'above_18',
+                    occupation: me.user.isDemo ? 'Demo Member' : 'FinOS Member',
+                    isDemo: me.user.isDemo
+                  }
+            );
+          }
+        }
+      } catch (_err) {
+        // Not signed in yet
+      }
+    }
+    syncSession();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Hydrate persistent state from Supabase PostgreSQL backend
   useEffect(() => {
     let cancelled = false;
@@ -330,37 +375,79 @@ export default function MockPayment() {
     };
   }, [activeProfileId, onboardedUser]);
 
-  const handleCompleteOnboarding = async ({ name, ageGroup, occupation, businessName }) => {
-    const targetProfileId = ageGroup === 'below_18' ? 'teenager' : 'professional';
+  const handleCompleteOnboarding = async ({ mode = 'demo', email, password, name, ageGroup, occupation, businessName, profileId }) => {
     setOnboardingLoading(true);
+    setAuthError('');
     try {
-      const res = await finosApi.onboardUser({
-        profileId: targetProfileId,
-        name,
-        ageGroup,
-        occupation,
-        businessName
-      });
-      if (res?.profile) {
-        setBackendProfile(res.profile);
+      let res;
+      if (mode === 'register') {
+        res = await finosApi.register({
+          email,
+          password,
+          displayName: name,
+          occupation,
+          ageGroup
+        });
+      } else if (mode === 'login') {
+        res = await finosApi.login({ email, password });
+      } else {
+        const targetDemoId = profileId || (ageGroup === 'below_18' ? 'teenager' : 'professional');
+        res = await finosApi.demoLogin(targetDemoId);
       }
-    } catch (_err) {
-      // Offline fallback still allows onboarding locally
-    } finally {
+
+      const verifiedUser = res?.user;
+      const resolvedPid = verifiedUser?.authorizedProfileIds?.[0] || profileId || 'professional';
+      setAuthUser(verifiedUser || null);
       const userObj = {
         onboarded: true,
-        profileId: targetProfileId,
-        name,
-        ageGroup,
-        occupation,
-        businessName
+        profileId: resolvedPid,
+        name: verifiedUser?.displayName || name || 'FinOS Member',
+        ageGroup: ageGroup || 'above_18',
+        occupation: occupation || 'FinOS Member',
+        businessName: businessName || 'My Workspace',
+        isDemo: Boolean(verifiedUser?.isDemo ?? mode === 'demo')
       };
       localStorage.setItem(STORAGE_KEY_ONBOARDED_USER, JSON.stringify(userObj));
       setOnboardedUser(userObj);
       setWorkspaceScreen(null);
       setNavTab('home');
+    } catch (err) {
+      if (mode === 'login' || mode === 'register') {
+        setAuthError(err.message || 'Authentication failed');
+      } else {
+        const targetProfileId = ageGroup === 'below_18' ? 'teenager' : 'professional';
+        const userObj = {
+          onboarded: true,
+          profileId: targetProfileId,
+          name: name || 'Demo User',
+          ageGroup: ageGroup || 'above_18',
+          occupation: occupation || 'Demo Member',
+          businessName: businessName || 'Demo Workspace',
+          isDemo: true
+        };
+        localStorage.setItem(STORAGE_KEY_ONBOARDED_USER, JSON.stringify(userObj));
+        setOnboardedUser(userObj);
+        setWorkspaceScreen(null);
+        setNavTab('home');
+      }
+    } finally {
       setOnboardingLoading(false);
     }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await finosApi.logout();
+    } catch (_err) {
+      // ignore
+    }
+    localStorage.removeItem(STORAGE_KEY_ONBOARDED_USER);
+    setAuthUser(null);
+    setOnboardedUser(null);
+    setBackendProfile(null);
+    setWorkspaceScreen(null);
+    setNavTab('home');
+    showToast('Signed out safely');
   };
 
   useEffect(() => {
@@ -1984,6 +2071,7 @@ export default function MockPayment() {
               <OnboardingScreen
                 onComplete={handleCompleteOnboarding}
                 loading={onboardingLoading}
+                authError={authError}
               />
             ) : (
               <>
@@ -2195,6 +2283,8 @@ export default function MockPayment() {
                         onSaveSettings={handleSaveProfileSettings}
                         onTogglePinFeature={handleTogglePinAndSync}
                         onOpenInfraConsole={() => setIsInfraOpen(true)}
+                        onLogout={!namedRoutePersona ? handleLogout : null}
+                        authUser={authUser}
                         onToast={showToast}
                       />
                     ) : (
