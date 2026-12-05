@@ -18,6 +18,8 @@ import { DemoFinancialProvider } from './providers/demoFinancialProvider.js';
 import { createV1Router } from './routes/v1Routes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { AuthService } from './security/authService.js';
+import { KeyManager } from './security/keyManager.js';
+import { createKmsProvider } from './security/kmsProvider.js';
 import { attachAuthContext, requireCsrf } from './security/authMiddleware.js';
 import { demoGuard } from './middleware/demoGuard.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
@@ -38,6 +40,16 @@ export function createApp(overrides = {}) {
       profileRepo,
       env: config
     });
+  const keyManager =
+    overrides.keyManager ||
+    new KeyManager({
+      pool: profileRepo.pool || null,
+      kmsProvider: createKmsProvider(config),
+      authService
+    });
+  if (typeof profileRepo.setKeyManager === 'function') {
+    profileRepo.setKeyManager(keyManager);
+  }
 
   const app = express();
 
@@ -87,6 +99,7 @@ export function createApp(overrides = {}) {
       graphRepo,
       financialProvider,
       authService,
+      keyManager,
       metrics,
       configVersion: config.CONFIG_VERSION
     })
@@ -95,7 +108,7 @@ export function createApp(overrides = {}) {
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, profileRepo, eventRepo, graphRepo, financialProvider, authService };
+  return { app, profileRepo, eventRepo, graphRepo, financialProvider, authService, keyManager };
 }
 
 export async function createConfiguredApp(overrides = {}) {

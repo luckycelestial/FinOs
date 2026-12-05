@@ -35,6 +35,8 @@ import {
   requireProfileAccess
 } from '../security/authMiddleware.js';
 import { PERMISSIONS } from '../security/permissions.js';
+import { rotateAndReencryptWorkspace } from '../security/keyRotationWorker.js';
+import { DATA_CLASSIFICATION_REGISTRY } from '../security/dataClassification.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import {
@@ -67,7 +69,7 @@ function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, authService, metrics: injectedMetrics, configVersion }) {
+export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, authService, keyManager, metrics: injectedMetrics, configVersion }) {
   const router = express.Router();
   const approvalSubscribers = new Set();
   const contextCache = new ContextCacheManager({ maxEntries: 200, ttlMs: 60_000 });
@@ -1457,6 +1459,49 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       }
 
       throw new HttpError(400, `Unsupported failure-lab scenario: ${scenario}`);
+    })
+  );
+
+  // Phase 2 Key Management & Data Classification Status (Never returns raw key material)
+  router.get(
+    '/system/keys/status',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
+    asyncHandler(async (_req, res) => {
+      const inventory = keyManager ? await keyManager.getKeyInventory() : { kmsProvider: 'none', keys: [] };
+      res.json({
+        demoOnly: true,
+        ...inventory,
+        classificationSummary: {
+          totalFields: DATA_CLASSIFICATION_REGISTRY.length,
+          restrictedFields: DATA_CLASSIFICATION_REGISTRY.filter((d) => d.encryptionRequired).map((d) => d.field)
+        }
+      });
+    })
+  );
+
+  router.post(
+    '/system/keys/rotate',
+    guardAuth,
+    guardPerm(PERMISSIONS.CONSOLE_ACCESS),
+    asyncHandler(async (req, res) => {
+      if (!keyManager) throw new HttpError(501, 'KeyManager unavailable');
+      const mode = String(req.body?.mode || 'dek');
+      if (mode === 'kek') {
+        const newKekVersion = String(req.body?.newKekVersion || `kek-v${Date.now()}`);
+        const result = await keyManager.rewrapDeksForKekRotation(newKekVersion);
+        return res.json({ demoOnly: true, mode: 'kek', ...result });
+      }
+      const workspaceId = String(req.body?.workspaceId || 'velraj');
+      const profileId = String(req.body?.profileId || workspaceId);
+      const result = await rotateAndReencryptWorkspace({
+        pool: profileRepo.pool || null,
+        keyManager,
+        workspaceId,
+        profileId,
+        batchSize: 50
+      });
+      return res.json({ demoOnly: true, mode: 'dek', ...result });
     })
   );
 

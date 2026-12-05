@@ -18,11 +18,16 @@ import {
   resolveLatestDecisionsByTxn
 } from '../domain/categorizationEngine.js';
 import { withRlsTransaction } from '../security/rlsContext.js';
+import {
+  encryptTransactionRestrictedFields,
+  decryptTransactionRestrictedFields
+} from '../security/recordCrypto.js';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/schema.sql');
 const SECURITY_SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/security_schema.sql');
+const P2_ENCRYPTION_SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/p2_encryption_schema.sql');
 
 function deriveAppPoolUrl(databaseUrl) {
   try {
@@ -97,6 +102,11 @@ export class PostgresFinosRepository extends ProfileRepository {
     this.pool = new Pool({ connectionString: databaseUrl });
     this.appPool = new Pool({ connectionString: appDatabaseUrl || deriveAppPoolUrl(databaseUrl) });
     this.storageType = 'postgresql';
+    this.keyManager = null;
+  }
+
+  setKeyManager(keyManager) {
+    this.keyManager = keyManager;
   }
 
   resolveProfileId(profileId) {
@@ -112,6 +122,10 @@ export class PostgresFinosRepository extends ProfileRepository {
     if (fs.existsSync(SECURITY_SCHEMA_SQL_PATH)) {
       const secSql = fs.readFileSync(SECURITY_SCHEMA_SQL_PATH, 'utf8');
       await this.pool.query(secSql);
+    }
+    if (fs.existsSync(P2_ENCRYPTION_SCHEMA_SQL_PATH)) {
+      const p2Sql = fs.readFileSync(P2_ENCRYPTION_SCHEMA_SQL_PATH, 'utf8');
+      await this.pool.query(p2Sql);
     }
 
     const countRes = await this.pool.query('SELECT COUNT(*)::int AS cnt FROM finos_profiles');
@@ -371,7 +385,14 @@ export class PostgresFinosRepository extends ProfileRepository {
         'SELECT * FROM finos_transactions WHERE profile_id = $1 ORDER BY timestamp DESC LIMIT 250',
         [resolved]
       );
-      const txns = txnsRes.rows.map(mapTxnRow);
+      const txns = await Promise.all(
+        txnsRes.rows.map((r) =>
+          decryptTransactionRestrictedFields(mapTxnRow(r), {
+            workspaceId: resolved,
+            keyManager: this.keyManager
+          })
+        )
+      );
 
       return {
         profileId: row.profile_id,
@@ -989,7 +1010,14 @@ export class PostgresFinosRepository extends ProfileRepository {
     });
 
     const totalCount = rowsRes.rowCount > 0 ? Number(rowsRes.rows[0].full_count) : 0;
-    const items = rowsRes.rows.map(mapTxnRow);
+    const items = await Promise.all(
+      rowsRes.rows.map((r) =>
+        decryptTransactionRestrictedFields(mapTxnRow(r), {
+          workspaceId: resolved,
+          keyManager: this.keyManager
+        })
+      )
+    );
 
     const s = sumRes.rows[0] || {};
     const totalExpensesPaise = Number(s.total_expenses_paise || 0);
@@ -1070,8 +1098,12 @@ export class PostgresFinosRepository extends ProfileRepository {
   }
 
   // O(1) incremental transaction write: inserts single txn + partitioned copy + aggregates + outbox atomically
-  async appendTransactionIncremental(profileId, t, nextBalancePaise) {
+  async appendTransactionIncremental(profileId, rawT, nextBalancePaise) {
     const resolved = this.resolveProfileId(profileId);
+    const t = await encryptTransactionRestrictedFields(rawT, {
+      workspaceId: resolved,
+      keyManager: this.keyManager
+    });
     await withRlsTransaction(this.appPool, async (client) => {
       await client.query(
         `INSERT INTO finos_transactions
