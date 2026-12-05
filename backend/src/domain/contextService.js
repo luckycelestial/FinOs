@@ -9,6 +9,8 @@ export function evaluateProfileDashboard({
   profile,
   financialSnapshot,
   events = [],
+  decisionsByTxn = {},
+  weeklyView = null,
   configVersion = '2026.12.1',
   previousOrder = [],
   now = new Date()
@@ -17,6 +19,8 @@ export function evaluateProfileDashboard({
     profile,
     financialSnapshot,
     events,
+    decisionsByTxn,
+    weeklyView,
     now
   });
 

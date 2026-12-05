@@ -24,7 +24,9 @@ const envSchema = z.object({
     .string()
     .default('http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174'),
   CONFIG_VERSION: z.string().default('2026.12.1'),
-  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info')
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  CATEGORY_CONFIDENCE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.65),
+  SAFETY_BUFFER_PAISE: z.coerce.number().int().nonnegative().default(50000)
 });
 
 export function loadEnv(source = process.env) {

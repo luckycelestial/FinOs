@@ -1633,10 +1633,19 @@ export default function MockPayment() {
         t.txnId === txn.txnId
           ? {
               ...t,
+              ledgerCategory: t.ledgerCategory || t.category,
               ...(typeof note === 'string' ? { note } : {}),
               ...(category ? { category } : {}),
               ...(entityId ? { entityId, entityType: entityId } : {}),
-              ambiguous: false
+              ambiguous: false,
+              categoryDecision: {
+                ...(t.categoryDecision || {}),
+                finalCategory: category || t.category,
+                stage: 'user_correction',
+                reasonCode: 'learned_from_correction',
+                reasonDetail: 'learned from your correction',
+                needsUserInput: false
+              }
             }
           : t
       );
@@ -1645,11 +1654,28 @@ export default function MockPayment() {
     });
 
     try {
-      await finosApi.updateTransaction(activeProfileId, txn.txnId, {
+      const patched = await finosApi.updateTransaction(activeProfileId, txn.txnId, {
         note,
         category,
         entityId
       });
+      if (patched?.transaction?.categoryDecision) {
+        setLedgers((prev) => {
+          const curr = prev[activeProfileId];
+          if (!curr) return prev;
+          return {
+            ...prev,
+            [activeProfileId]: {
+              ...curr,
+              transactions: curr.transactions.map((t) =>
+                t.txnId === txn.txnId
+                  ? { ...t, categoryDecision: patched.transaction.categoryDecision }
+                  : t
+              )
+            }
+          };
+        });
+      }
     } catch (_err) {
       // Local fallback applies
     }

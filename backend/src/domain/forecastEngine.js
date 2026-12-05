@@ -1,11 +1,307 @@
-// Deterministic Financial Future Timeline & Cash-Flow Forecast Engine (Pure JS)
-// Computes 7/30/90-day timelines, 13-week business projections, and non-mutating scenario simulations.
+// Financial Future Timeline, Weekly Quantile Band & Cash-Flow Forecast Engine (Pure JS)
+// Produces seasonal-naive + empirical residual quantile bands (P10/P25/P50/P75/P90/P95/P975)
+// per category & net cash, shortfall date from P10 vs safety buffer, and scenario simulations.
 
 import { toPaise, formatPaiseINR } from './money.js';
+import { buildWeeklyCategoryView } from './transactionService.js';
 
 function addDaysIso(baseDate, offsetDays) {
   const d = new Date(baseDate.getTime() + offsetDays * 86_400_000);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Conformal / Weibull finite-sample empirical quantile (order statistic q*(n+1)).
+ * Inside sample support uses linear interpolation of order statistics;
+ * beyond sample extremes (when q*(n+1) < 1 or > n on small samples), applies finite-sample RMS tail scaling
+ * so extreme bands (e.g. P2.5 / P95 / P97.5) stay calibrated without under-covering.
+ */
+export function empiricalQuantile(sortedValues, q) {
+  if (!sortedValues || sortedValues.length === 0) return 0;
+  if (sortedValues.length === 1) return sortedValues[0];
+  const n = sortedValues.length;
+  const rawPos = q * (n + 1) - 1;
+  if (rawPos >= 0 && rawPos <= n - 1) {
+    const lo = Math.floor(rawPos);
+    const hi = Math.ceil(rawPos);
+    const frac = rawPos - lo;
+    return sortedValues[lo] * (1 - frac) + sortedValues[hi] * frac;
+  }
+
+  // Finite-sample tail extrapolation when n is smaller than 1 / min(q, 1 - q) - 1
+  const median = empiricalQuantile(sortedValues, 0.5);
+  const rms = Math.sqrt(
+    sortedValues.reduce((s, v) => s + (v - median) ** 2, 0) / Math.max(1, n - 1)
+  );
+  // Inverse-normal z approx for 2.5% (1.96), 5% (1.645), 10% (1.28)
+  const absZ = q <= 0.025 || q >= 0.975 ? 1.96 : q <= 0.05 || q >= 0.95 ? 1.645 : 1.28;
+  if (rawPos < 0) {
+    return Math.min(sortedValues[0], median - absZ * rms);
+  }
+  return Math.max(sortedValues[n - 1], median + absZ * rms);
+}
+
+/**
+ * Seasonal-naive forecast + empirical residual quantile bands for a 1D chronological weekly series.
+ */
+export function forecastWeeklySeriesQuantiles(
+  series = [],
+  { horizonWeeks = 4, seasonalPeriod = 4, nonNegative = true } = {}
+) {
+  const n = series.length;
+  if (n === 0) {
+    return {
+      sampleWeeks: 0,
+      residualCount: 0,
+      seasonalPeriodUsed: 1,
+      residuals: [],
+      horizon: Array.from({ length: horizonWeeks }, (_, idx) => ({
+        step: idx + 1,
+        baselinePaise: 0,
+        p025Paise: 0,
+        p10Paise: 0,
+        p25Paise: 0,
+        p50Paise: 0,
+        p75Paise: 0,
+        p90Paise: 0,
+        p95Paise: 0,
+        p975Paise: 0
+      }))
+    };
+  }
+
+  const effPeriod = n >= seasonalPeriod + 1 ? seasonalPeriod : 1;
+  const residuals = [];
+
+  if (n >= 2) {
+    for (let i = effPeriod; i < n; i++) {
+      const yHat = series[i - effPeriod];
+      residuals.push(series[i] - yHat);
+    }
+  }
+
+  // Cold-start spread estimate if fewer than 2 weeks have any history
+  let sortedResiduals;
+  let estimatedResiduals = false;
+  if (residuals.length > 0) {
+    sortedResiduals = [...residuals].sort((a, b) => a - b);
+  } else {
+    estimatedResiduals = true;
+    const anchor = Math.abs(series[0] || 0);
+    const spread = Math.max(toPaise(50), Math.round(anchor * 0.25));
+    sortedResiduals = [-spread, 0, spread];
+  }
+
+  const q025 = empiricalQuantile(sortedResiduals, 0.025);
+  const q10 = empiricalQuantile(sortedResiduals, 0.10);
+  const q25 = empiricalQuantile(sortedResiduals, 0.25);
+  const q50 = empiricalQuantile(sortedResiduals, 0.50);
+  const q75 = empiricalQuantile(sortedResiduals, 0.75);
+  const q90 = empiricalQuantile(sortedResiduals, 0.90);
+  const q95 = empiricalQuantile(sortedResiduals, 0.95);
+  const q975 = empiricalQuantile(sortedResiduals, 0.975);
+
+  const clampVal = (v) => (nonNegative ? Math.max(0, Math.round(v)) : Math.round(v));
+
+  const horizon = [];
+  for (let h = 1; h <= horizonWeeks; h++) {
+    const seasonalIdx = n >= effPeriod
+      ? n - effPeriod + ((h - 1) % effPeriod)
+      : n - 1;
+    const baselinePaise = series[Math.max(0, Math.min(n - 1, seasonalIdx))];
+
+    horizon.push({
+      step: h,
+      baselinePaise: Math.round(baselinePaise),
+      p025Paise: clampVal(baselinePaise + q025),
+      p10Paise: clampVal(baselinePaise + q10),
+      p25Paise: clampVal(baselinePaise + q25),
+      p50Paise: clampVal(baselinePaise + q50),
+      p75Paise: clampVal(baselinePaise + q75),
+      p90Paise: clampVal(baselinePaise + q90),
+      p95Paise: clampVal(baselinePaise + q95),
+      p975Paise: clampVal(baselinePaise + q975)
+    });
+  }
+
+  return {
+    sampleWeeks: n,
+    residualCount: residuals.length,
+    estimatedResiduals,
+    seasonalPeriodUsed: effPeriod,
+    residuals,
+    horizon
+  };
+}
+
+export function resolveSafetyBufferPaise(profile, financialSnapshot, explicitBufferPaise = null) {
+  if (typeof explicitBufferPaise === 'number' && Number.isFinite(explicitBufferPaise)) {
+    return Math.max(0, Math.round(explicitBufferPaise));
+  }
+  const modules = financialSnapshot?.modules || {};
+  if (typeof modules.cashFlow?.safetyBufferPaise === 'number') {
+    return Math.max(0, Math.round(modules.cashFlow.safetyBufferPaise));
+  }
+  if (typeof modules.cashFlow?.safetyBuffer === 'number') {
+    return toPaise(modules.cashFlow.safetyBuffer);
+  }
+  const persona = profile?.identity?.persona || 'student';
+  if (persona === 'business') return toPaise(25000);
+  if (persona === 'professional') return toPaise(10000);
+  if (persona === 'parent') return toPaise(5000);
+  if (persona === 'teenager') return toPaise(250);
+  return toPaise(500);
+}
+
+/**
+ * Builds per-category and net-cash weekly quantile bands from derived weekly state view.
+ */
+export function buildWeeklyQuantileBands({
+  weeklyView,
+  startingBalancePaise = 0,
+  safetyBufferPaise = 0,
+  horizonWeeks = 13,
+  seasonalPeriod = 4,
+  schedule = null,
+  scenario = null,
+  baseDate = new Date()
+}) {
+  const weeks = weeklyView?.weeks || [];
+  const categoriesSet = new Set();
+  for (const w of weeks) {
+    for (const cat of Object.keys(w.byCategoryPaise || {})) {
+      categoriesSet.add(cat);
+    }
+  }
+
+  const categoryBands = {};
+  const latestWeek = weeks[weeks.length - 1] || null;
+
+  for (const cat of [...categoriesSet].sort()) {
+    const series = weeks.map((w) => Number(w.byCategoryPaise?.[cat] || 0));
+    const qRes = forecastWeeklySeriesQuantiles(series, {
+      horizonWeeks,
+      seasonalPeriod,
+      nonNegative: true
+    });
+    // Out-of-sample P95 threshold for the current week (trained strictly on weeks prior to current week to prevent leakage)
+    const priorSeries = series.length >= 2 ? series.slice(0, -1) : series;
+    const currentWeekQRes = forecastWeeklySeriesQuantiles(priorSeries, {
+      horizonWeeks: 1,
+      seasonalPeriod,
+      nonNegative: true
+    });
+    const nextWeek = qRes.horizon[0] || {};
+    const curWeekPred = currentWeekQRes.horizon[0] || nextWeek;
+    categoryBands[cat] = {
+      category: cat,
+      sampleWeeks: qRes.sampleWeeks,
+      priorSampleWeeks: priorSeries.length,
+      residualCount: qRes.residualCount,
+      estimatedResiduals: qRes.estimatedResiduals,
+      seasonalPeriodUsed: qRes.seasonalPeriodUsed,
+      currentWeekActualPaise: Number(latestWeek?.byCategoryPaise?.[cat] || 0),
+      currentWeekP95ThresholdPaise: curWeekPred.p95Paise ?? 0,
+      p10Paise: nextWeek.p10Paise ?? 0,
+      p25Paise: nextWeek.p25Paise ?? 0,
+      p50Paise: nextWeek.p50Paise ?? 0,
+      p75Paise: nextWeek.p75Paise ?? 0,
+      p90Paise: nextWeek.p90Paise ?? 0,
+      p95ThresholdPaise: nextWeek.p95Paise ?? 0,
+      horizonWeeks: qRes.horizon.map((h) => ({
+        week: `W${h.step}`,
+        weekStart: addDaysIso(baseDate, (h.step - 1) * 7),
+        ...h
+      }))
+    };
+  }
+
+  // Derive net cash weekly series: use historical observed netCashPaise; augment with schedule delta when seed history < 3 weeks
+  let netSeries = weeks.map((w) => Number(w.netCashPaise || 0));
+  if (netSeries.length < 3 && schedule) {
+    const schedWeeklyNet = [];
+    for (let w = 0; w < 4; w++) {
+      const startDay = w * 7 + 1;
+      const endDay = (w + 1) * 7;
+      let inflow = 0;
+      let outflow = schedule.dailyDiscretionaryPaise * 7;
+      for (const inc of schedule.expectedIncome || []) {
+        if (inc.dayOffset >= startDay && inc.dayOffset <= endDay) inflow += inc.amountPaise;
+      }
+      for (const com of schedule.commitments || []) {
+        if (com.dayOffset >= startDay && com.dayOffset <= endDay) outflow += com.amountPaise;
+      }
+      schedWeeklyNet.push(inflow - outflow);
+    }
+    netSeries = [...schedWeeklyNet, ...netSeries];
+  }
+
+  const netQuantiles = forecastWeeklySeriesQuantiles(netSeries, {
+    horizonWeeks,
+    seasonalPeriod,
+    nonNegative: false
+  });
+
+  // Accumulate P10 / P50 / P90 cash trajectories against safetyBufferPaise
+  let runP10 = startingBalancePaise;
+  let runP50 = startingBalancePaise;
+  let runP90 = startingBalancePaise;
+  let p10ShortfallDate = null;
+  let minP10BalancePaise = startingBalancePaise;
+
+  const netCashBands = netQuantiles.horizon.map((h, idx) => {
+    let adj = 0;
+    if (scenario?.type === 'collect_invoice' && idx === 0 && schedule) {
+      adj += scenario.amount
+        ? toPaise(scenario.amount)
+        : (schedule.uncertainReceivables || []).reduce((s, r) => s + r.amountPaise, 0);
+    }
+    if (scenario?.type === 'new_purchase' && idx === 0) {
+      adj -= toPaise(scenario.amount || 0);
+    }
+
+    const netP10 = h.p10Paise + adj;
+    const netP50 = h.p50Paise + adj;
+    const netP90 = h.p90Paise + adj;
+
+    runP10 += netP10;
+    runP50 += netP50;
+    runP90 += netP90;
+
+    if (runP10 < minP10BalancePaise) minP10BalancePaise = runP10;
+    const weekStart = addDaysIso(baseDate, idx * 7);
+    const belowSafetyBuffer = runP10 < safetyBufferPaise;
+    if (belowSafetyBuffer && !p10ShortfallDate) {
+      p10ShortfallDate = weekStart;
+    }
+
+    return {
+      week: `W${h.step}`,
+      weekStart,
+      baselinePaise: h.baselinePaise,
+      netP10Paise: netP10,
+      netP25Paise: h.p25Paise + adj,
+      netP50Paise: netP50,
+      netP75Paise: h.p75Paise + adj,
+      netP90Paise: netP90,
+      netP95Paise: h.p95Paise + adj,
+      projectedBalanceP10Paise: runP10,
+      projectedBalanceP50Paise: runP50,
+      projectedBalanceP90Paise: runP90,
+      belowSafetyBuffer
+    };
+  });
+
+  return {
+    method: 'seasonal_naive_empirical_residual_quantiles',
+    seasonalPeriodUsed: netQuantiles.seasonalPeriodUsed,
+    safetyBufferPaise,
+    p10ShortfallDate,
+    minP10BalancePaise,
+    p10ShortfallAmountPaise: Math.max(0, safetyBufferPaise - minP10BalancePaise),
+    categoryBands,
+    netCashBands
+  };
 }
 
 function buildBaselineSchedule(profile, financialSnapshot) {
@@ -291,6 +587,9 @@ function runDailySimulation({ startingBalancePaise, schedule, horizonDays, scena
 export function generateFinancialForecast({
   profile,
   financialSnapshot,
+  decisionsByTxn = {},
+  weeklyView = null,
+  safetyBufferPaise = null,
   scenario = null,
   now = new Date()
 }) {
@@ -312,6 +611,8 @@ export function generateFinancialForecast({
       projections: null,
       dailySeries: [],
       weekly13: [],
+      categoryBands: {},
+      netCashBands: [],
       commitmentsTimeline: [],
       suggestedActions: []
     };
@@ -320,11 +621,25 @@ export function generateFinancialForecast({
   const persona = profile?.identity?.persona || 'student';
   const schedule = buildBaselineSchedule(profile, financialSnapshot);
   const horizonDays = persona === 'business' ? 91 : 90;
+  const derivedWeeklyView =
+    weeklyView || buildWeeklyCategoryView(financialSnapshot?.transactions || [], decisionsByTxn);
+  const resolvedSafetyBufferPaise = resolveSafetyBufferPaise(profile, financialSnapshot, safetyBufferPaise);
 
   const baseline = runDailySimulation({
     startingBalancePaise,
     schedule,
     horizonDays,
+    scenario: null,
+    baseDate
+  });
+
+  const baseBands = buildWeeklyQuantileBands({
+    weeklyView: derivedWeeklyView,
+    startingBalancePaise,
+    safetyBufferPaise: resolvedSafetyBufferPaise,
+    horizonWeeks: 13,
+    seasonalPeriod: 4,
+    schedule,
     scenario: null,
     baseDate
   });
@@ -339,6 +654,19 @@ export function generateFinancialForecast({
           uncertainReceivables: schedule.uncertainReceivables.map((x) => ({ ...x }))
         },
         horizonDays,
+        scenario,
+        baseDate
+      })
+    : null;
+
+  const simBands = scenario
+    ? buildWeeklyQuantileBands({
+        weeklyView: derivedWeeklyView,
+        startingBalancePaise,
+        safetyBufferPaise: resolvedSafetyBufferPaise,
+        horizonWeeks: 13,
+        seasonalPeriod: 4,
+        schedule,
         scenario,
         baseDate
       })
@@ -407,14 +735,27 @@ export function generateFinancialForecast({
       }))
   ].sort((a, b) => a.dayOffset - b.dayOffset);
 
+  const baseShortfallDate = baseBands.p10ShortfallDate || baseline.firstShortageDate;
+  const baseShortfallAmountPaise = baseBands.p10ShortfallDate
+    ? Math.max(baseBands.p10ShortfallAmountPaise, baseline.shortageAmountPaise)
+    : baseline.shortageAmountPaise;
+  const simShortfallDate = simBands
+    ? (simBands.p10ShortfallDate || simulated?.firstShortageDate || null)
+    : null;
+  const simShortfallAmountPaise = simBands
+    ? (simBands.p10ShortfallDate
+        ? Math.max(simBands.p10ShortfallAmountPaise, simulated?.shortageAmountPaise || 0)
+        : (simulated?.shortageAmountPaise || 0))
+    : 0;
+
   const suggestedActions = [];
-  const activeResult = simulated || baseline;
-  if (activeResult.firstShortageDate) {
+  const activeShortfall = simBands ? simShortfallDate : baseShortfallDate;
+  if (activeShortfall) {
     if (schedule.uncertainReceivables.length > 0) {
       const recTotal = schedule.uncertainReceivables.reduce((s, r) => s + r.amountPaise, 0);
       suggestedActions.push({
         id: 'act_collect_inv',
-        label: `Collect ₹${formatPaiseINR(recTotal)} in pending invoices before ${activeResult.firstShortageDate}`,
+        label: `Collect ₹${formatPaiseINR(recTotal)} in pending invoices before ${activeShortfall}`,
         scenario: { type: 'collect_invoice' }
       });
     }
@@ -434,14 +775,20 @@ export function generateFinancialForecast({
   return {
     insufficientData: false,
     persona,
-    forecastType: 'deterministic_cashflow',
+    forecastType: 'quantile_cashflow_bands',
+    method: baseBands.method,
+    safetyBufferPaise: baseBands.safetyBufferPaise,
     currentBalancePaise: startingBalancePaise,
     projections: baseline.projections,
     minimumProjectedBalancePaise: baseline.minimumProjectedBalancePaise,
-    firstShortageDate: baseline.firstShortageDate,
-    shortageAmountPaise: baseline.shortageAmountPaise,
+    minP10BalancePaise: baseBands.minP10BalancePaise,
+    firstShortageDate: baseShortfallDate,
+    p10ShortfallDate: baseBands.p10ShortfallDate,
+    shortageAmountPaise: baseShortfallAmountPaise,
     dailySeries: baseline.dailySeries,
     weekly13,
+    categoryBands: baseBands.categoryBands,
+    netCashBands: baseBands.netCashBands,
     uncertainReceivables: schedule.uncertainReceivables,
     commitmentsTimeline: commitmentsTimeline.slice(0, 8),
     suggestedActions,
@@ -450,12 +797,15 @@ export function generateFinancialForecast({
           scenario,
           projections: simulated.projections,
           minimumProjectedBalancePaise: simulated.minimumProjectedBalancePaise,
-          firstShortageDate: simulated.firstShortageDate,
-          shortageAmountPaise: simulated.shortageAmountPaise,
+          minP10BalancePaise: simBands.minP10BalancePaise,
+          firstShortageDate: simShortfallDate,
+          p10ShortfallDate: simBands.p10ShortfallDate,
+          shortageAmountPaise: simShortfallAmountPaise,
           dailySeries: simulated.dailySeries,
+          netCashBands: simBands.netCashBands,
           deltaMinBalancePaise:
             simulated.minimumProjectedBalancePaise - baseline.minimumProjectedBalancePaise,
-          shortageResolved: Boolean(baseline.firstShortageDate && !simulated.firstShortageDate)
+          shortageResolved: Boolean(baseShortfallDate && !simShortfallDate)
         }
       : null
   };

@@ -11,7 +11,8 @@ import {
 } from '../domain/approvalService.js';
 import {
   categorizeTransaction,
-  summarizeEntityExpenses
+  summarizeEntityExpenses,
+  buildCategoryDecisionRecord
 } from '../domain/categorizationEngine.js';
 import { detectTransactionAnomalies } from '../domain/anomalyEngine.js';
 import { answerFinancialQuestion } from '../domain/assistantService.js';
@@ -65,6 +66,22 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
   const approvalSubscribers = new Set();
   const contextCache = new ContextCacheManager({ maxEntries: 200, ttlMs: 60_000 });
   const metrics = injectedMetrics || new MetricsCollector();
+
+  async function getOrComputeForecast(bundle) {
+    const pid = bundle.profile.profileId;
+    const saved = await profileRepo.getSavedForecast?.(pid);
+    if (saved) return saved;
+    const computed = generateFinancialForecast({
+      profile: bundle.profile,
+      financialSnapshot: bundle.financialSnapshot,
+      decisionsByTxn: bundle.decisionsByTxn || {},
+      weeklyView: bundle.weeklyView || null
+    });
+    if (typeof profileRepo.saveForecast === 'function') {
+      await profileRepo.saveForecast(pid, computed);
+    }
+    return computed;
+  }
 
   function broadcastApprovalEvent(type, approval) {
     const payload = JSON.stringify({ type, approval, timestamp: new Date().toISOString() });
@@ -196,6 +213,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       if (!updated) {
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
+      await contextCache.invalidate(req.params.profileId, profileRepo);
       res.json({
         demoOnly: true,
         authoritative: false,
@@ -383,6 +401,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       const approvalRecord = req.body.approvalId
         ? await profileRepo.getApprovalById(req.body.approvalId)
         : null;
+      const forecast = await getOrComputeForecast(bundle);
 
       const assessment = assessPayment({
         profile: bundle.profile,
@@ -391,6 +410,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         amountPaise: req.body.amountPaise,
         note: req.body.note,
         learnedRules: bundle.learnedRules,
+        feedbackModel: bundle.feedbackModel || null,
+        categoryBands: forecast?.categoryBands || null,
         approvalRecord,
         paymentIntentId: req.body.paymentIntentId
       });
@@ -413,10 +434,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
 
-      const forecast = generateFinancialForecast({
-        profile: bundle.profile,
-        financialSnapshot: bundle.financialSnapshot
-      });
+      const forecast = await getOrComputeForecast(bundle);
 
       res.json({
         demoOnly: true,
@@ -439,6 +457,8 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       const forecast = generateFinancialForecast({
         profile: bundle.profile,
         financialSnapshot: bundle.financialSnapshot,
+        decisionsByTxn: bundle.decisionsByTxn || {},
+        weeklyView: bundle.weeklyView || null,
         scenario: req.body
       });
 
@@ -451,7 +471,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
     })
   );
 
-  // 15. Statistical Anomaly Detection Alerts
+  // 15. Statistical Anomaly Detection Alerts (reads shared stored forecast bands)
   router.get(
     '/context/:profileId/anomalies',
     validate({ params: profileParamsSchema }),
@@ -461,9 +481,13 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
 
+      const forecast = await getOrComputeForecast(bundle);
       const result = detectTransactionAnomalies({
         transactions: bundle.financialSnapshot.transactions,
-        profileId: bundle.profile.profileId
+        profileId: bundle.profile.profileId,
+        forecast,
+        categoryBands: forecast?.categoryBands || null,
+        weeklyView: bundle.weeklyView || null
       });
 
       res.json({
@@ -598,10 +622,15 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         amountPaise: req.body.amountPaise,
         existingCategory: req.body.existingCategory,
         profile: bundle.profile,
-        learnedRules: bundle.learnedRules
+        learnedRules: bundle.learnedRules,
+        feedbackModel: bundle.feedbackModel || null,
+        txnType: req.body.txnType || null
       });
 
-      const entitySummary = summarizeEntityExpenses(bundle.financialSnapshot.transactions);
+      const entitySummary = summarizeEntityExpenses(
+        bundle.financialSnapshot.transactions,
+        bundle.decisionsByTxn || {}
+      );
       res.json({
         demoOnly: true,
         profileId: bundle.profile.profileId,
@@ -625,8 +654,12 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         merchantKey: req.body.merchantKey,
         category: req.body.category,
         entityType: req.body.entityType,
-        txnId: req.body.txnId
+        txnId: req.body.txnId,
+        merchantName: req.body.merchantName,
+        note: req.body.note,
+        amountPaise: req.body.amountPaise
       });
+      await contextCache.invalidate(profile.profileId, profileRepo);
 
       res.json({
         demoOnly: true,
@@ -790,14 +823,36 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       if (!profile) {
         throw new HttpError(404, `Profile not found: ${req.params.profileId}`);
       }
-      const snapshot = await profileRepo.getFinancialSnapshot(profile.profileId);
+      const bundle = await financialProvider.getProfileAndData(profile.profileId);
+      const snapshot = bundle.financialSnapshot;
       const existing = snapshot.transactions || [];
       const bankList = BANK_ACCOUNTS_BY_PROFILE[profile.profileId] || [];
       const bank = bankList.find((b) => b.bankAccountId === req.body.bankAccountId) || bankList[0];
 
+      const catDecision = categorizeTransaction({
+        merchant: req.body.merchant,
+        note: req.body.note,
+        amountPaise: req.body.amountPaise,
+        existingCategory: req.body.category,
+        profile,
+        learnedRules: bundle.learnedRules,
+        feedbackModel: bundle.feedbackModel || null,
+        txnType: req.body.type,
+        existingEntity: req.body.entityId || null
+      });
+      const resolvedCat =
+        req.body.category && !['General', 'UPI Transfer'].includes(req.body.category)
+          ? req.body.category
+          : catDecision.category;
+      const resolvedEntity = req.body.entityId || catDecision.entityType;
+
       const rec = recordNewTransaction({
         rawTxn: {
           ...req.body,
+          category: resolvedCat,
+          entityId: resolvedEntity,
+          entityType: resolvedEntity,
+          ambiguous: catDecision.ambiguous,
           profileId: profile.profileId,
           bankAccountId: bank?.bankAccountId,
           bankAccountLabel: bank?.label,
@@ -824,6 +879,18 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
             [rec.transaction, ...existing],
             rec.nextBalancePaise
           );
+        }
+        if (typeof profileRepo.saveCategoryDecision === 'function') {
+          const decisionRecord = buildCategoryDecisionRecord({
+            profileId: profile.profileId,
+            txnId: rec.transaction.txnId,
+            prediction: {
+              ...catDecision,
+              category: resolvedCat,
+              entityType: resolvedEntity
+            }
+          });
+          await profileRepo.saveCategoryDecision(profile.profileId, decisionRecord);
         }
         await contextCache.invalidate(profile.profileId, profileRepo);
 
@@ -875,15 +942,19 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       if (!updated) {
         throw new HttpError(404, `Transaction not found: ${req.params.txnId}`);
       }
-      if (req.body.category && updated.merchant?.upiId) {
+      if (req.body.category && (updated.merchant?.upiId || updated.merchant?.name)) {
         await profileRepo.saveLearnedRule(profile.profileId, {
-          merchantKey: updated.merchant.upiId,
+          merchantKey: updated.merchant.upiId || updated.merchant.name,
           category: updated.category,
           entityType: updated.entityId,
-          txnId: updated.txnId
+          merchantName: updated.merchant?.name || '',
+          note: updated.note || '',
+          amountPaise: updated.amountPaise || 0
         });
       }
-      res.json({ demoOnly: true, transaction: updated });
+      await contextCache.invalidate(profile.profileId, profileRepo);
+      const refreshed = (await profileRepo.getTransactionById(profile.profileId, updated.txnId)) || updated;
+      res.json({ demoOnly: true, transaction: refreshed });
     })
   );
 

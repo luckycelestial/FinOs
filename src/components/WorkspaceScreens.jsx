@@ -368,7 +368,7 @@ export function SavingsScreen({
               onChange={(e) => setGoalBoost(e.target.value)}
             />
           </div>
-          <button type="submit" className="oled-primary-btn" style={{ padding: '0.55rem' }}>
+          <button type="submit" className="oled-primary-cta" style={{ minHeight: '40px', padding: '0.55rem' }}>
             Create Savings Goal
           </button>
         </form>

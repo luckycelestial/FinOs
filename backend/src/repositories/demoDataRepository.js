@@ -5,7 +5,14 @@ import { ProfileRepository } from './profileRepository.js';
 import { EventRepository } from './eventRepository.js';
 import { toPaise } from '../domain/money.js';
 import { createApprovalRecord, normalizeApprovalExpiry } from '../domain/approvalService.js';
-import { normalizeTransaction } from '../domain/transactionService.js';
+import {
+  normalizeTransaction,
+  buildWeeklyCategoryView
+} from '../domain/transactionService.js';
+import {
+  buildCategoryDecisionRecord,
+  resolveLatestDecisionsByTxn
+} from '../domain/categorizationEngine.js';
 
 function clone(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -794,6 +801,9 @@ export class InMemoryDemoRepository extends ProfileRepository {
     this.lastOrderByProfile = {};
     this.approvals = buildSeedApprovals();
     this.learnedRulesByProfile = {};
+    this.categoryDecisionsByProfile = {};
+    this.weeklyAggregatesByProfile = {};
+    this.forecastsByProfile = {};
   }
 
   async listApprovals(profileId = null) {
@@ -856,25 +866,123 @@ export class InMemoryDemoRepository extends ProfileRepository {
     return clone(this.learnedRulesByProfile[resolved] || {});
   }
 
-  async saveLearnedRule(profileId, { merchantKey, category, entityType, txnId }) {
+  async listCategoryDecisions(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    return clone(this.categoryDecisionsByProfile[resolved] || []);
+  }
+
+  async getLatestDecisionsByTxn(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    return resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+  }
+
+  async saveCategoryDecision(profileId, decision) {
+    const resolved = this.resolveProfileId(profileId);
+    if (!this.categoryDecisionsByProfile[resolved]) {
+      this.categoryDecisionsByProfile[resolved] = [];
+    }
+    const stored = { ...clone(decision), profileId: resolved };
+    this.categoryDecisionsByProfile[resolved].push(stored);
+    delete this.weeklyAggregatesByProfile[resolved];
+    delete this.forecastsByProfile[resolved];
+    return clone(stored);
+  }
+
+  async getFeedbackExamples(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const profile = this.profiles[resolved];
+    const txns = profile?.financialSnapshot?.transactions || [];
+    const txnMap = new Map(txns.map((t) => [t.txnId, t]));
+    const decisions = this.categoryDecisionsByProfile[resolved] || [];
+    const examples = [];
+
+    for (const dec of decisions) {
+      if (dec.stage !== 'user_correction' && dec.reasonCode !== 'learned_from_correction') continue;
+      const txn = txnMap.get(dec.txnId);
+      if (!txn) continue;
+      examples.push({
+        category: dec.finalCategory,
+        entityType: dec.entityType,
+        merchant: txn.merchant || {},
+        note: txn.note || '',
+        amountPaise: Number(txn.amountPaise || 0)
+      });
+    }
+
+    for (const [key, rule] of Object.entries(this.learnedRulesByProfile[resolved] || {})) {
+      examples.push({
+        category: rule.category,
+        entityType: rule.entityType || 'personal',
+        merchant: { name: rule.merchantName || key, upiId: key.includes('@') ? key : '' },
+        note: rule.note || '',
+        amountPaise: Number(rule.amountPaise || 0)
+      });
+    }
+    return examples;
+  }
+
+  materializeTxnWithDecision(rawTxn, decisionsByTxn) {
+    const dec = decisionsByTxn[rawTxn.txnId];
+    if (!dec) {
+      return {
+        ...clone(rawTxn),
+        ledgerCategory: rawTxn.category,
+        categoryDecision: null
+      };
+    }
+    return {
+      ...clone(rawTxn),
+      ledgerCategory: rawTxn.category,
+      category: dec.finalCategory,
+      entityId: dec.entityType,
+      entityType: dec.entityType,
+      ambiguous: Boolean(dec.needsUserInput),
+      categoryDecision: clone(dec)
+    };
+  }
+
+  async saveLearnedRule(profileId, { merchantKey, category, entityType, txnId, merchantName = '', note = '', amountPaise = 0 }) {
     const resolved = this.resolveProfileId(profileId);
     if (!this.learnedRulesByProfile[resolved]) {
       this.learnedRulesByProfile[resolved] = {};
     }
+
+    const profile = this.profiles[resolved];
+    const txn = profile && txnId
+      ? profile.financialSnapshot.transactions.find((t) => t.txnId === txnId)
+      : null;
+
     if (merchantKey) {
       this.learnedRulesByProfile[resolved][String(merchantKey).toLowerCase()] = {
         category,
-        entityType
+        entityType: entityType || 'personal',
+        merchantName: merchantName || txn?.merchant?.name || merchantKey,
+        note: note || txn?.note || '',
+        amountPaise: amountPaise || txn?.amountPaise || 0
       };
     }
 
-    const profile = this.profiles[resolved];
-    if (profile && txnId) {
-      const txn = profile.financialSnapshot.transactions.find((t) => t.txnId === txnId);
-      if (txn) {
-        txn.category = category;
-        txn.entityType = entityType;
-      }
+    // Immutable ledger rule: never mutate raw txn.category/entityType; append linked category decision record.
+    if (profile && txnId && txn) {
+      const latestMap = resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+      const prior = latestMap[txnId];
+      const decision = buildCategoryDecisionRecord({
+        profileId: resolved,
+        txnId,
+        supersedesDecisionId: prior?.decisionId || null,
+        prediction: {
+          category,
+          predictedCategory: prior?.predictedCategory || txn.category,
+          entityType: entityType || prior?.entityType || txn.entityId || 'personal',
+          confidence: 0.99,
+          needsUserInput: false,
+          stage: 'user_correction',
+          reasonCode: 'learned_from_correction',
+          reason: 'learned from your correction',
+          topFeatures: []
+        }
+      });
+      await this.saveCategoryDecision(resolved, decision);
     }
     return clone(this.learnedRulesByProfile[resolved]);
   }
@@ -960,7 +1068,13 @@ export class InMemoryDemoRepository extends ProfileRepository {
   async getFinancialSnapshot(profileId) {
     const resolved = this.resolveProfileId(profileId);
     const found = this.profiles[resolved];
-    return found ? clone(found.financialSnapshot) : null;
+    if (!found) return null;
+    const decisionsByTxn = resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+    const snap = clone(found.financialSnapshot);
+    snap.transactions = (snap.transactions || []).map((t) =>
+      this.materializeTxnWithDecision(t, decisionsByTxn)
+    );
+    return snap;
   }
 
   async saveDemoSnapshot(profileId, snapshot) {
@@ -973,7 +1087,9 @@ export class InMemoryDemoRepository extends ProfileRepository {
       ...clone(snapshot),
       updatedAt: new Date().toISOString()
     };
-    return clone(found.financialSnapshot);
+    delete this.weeklyAggregatesByProfile[resolved];
+    delete this.forecastsByProfile[resolved];
+    return this.getFinancialSnapshot(resolved);
   }
 
   async getLastRankedOrder(profileId) {
@@ -990,7 +1106,10 @@ export class InMemoryDemoRepository extends ProfileRepository {
     const resolved = this.resolveProfileId(profileId);
     const found = this.profiles[resolved];
     if (!found) return null;
-    return clone(found.financialSnapshot.transactions || []);
+    const decisionsByTxn = resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+    return (found.financialSnapshot.transactions || []).map((t) =>
+      this.materializeTxnWithDecision(t, decisionsByTxn)
+    );
   }
 
   async getTransactionById(profileId, txnId) {
@@ -998,7 +1117,9 @@ export class InMemoryDemoRepository extends ProfileRepository {
     const found = this.profiles[resolved];
     if (!found) return null;
     const txn = (found.financialSnapshot.transactions || []).find((t) => t.txnId === txnId);
-    return txn ? clone(txn) : null;
+    if (!txn) return null;
+    const decisionsByTxn = resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+    return this.materializeTxnWithDecision(txn, decisionsByTxn);
   }
 
   async updateTransactionFields(profileId, txnId, updates) {
@@ -1010,15 +1131,38 @@ export class InMemoryDemoRepository extends ProfileRepository {
     if (idx === -1) return null;
 
     const current = txns[idx];
+    // Allow non-classification annotation fields without mutating immutable category/entity/amount/UTR
     const next = {
       ...current,
       ...(typeof updates.note === 'string' ? { note: updates.note } : {}),
-      ...(typeof updates.category === 'string' ? { category: updates.category } : {}),
-      ...(updates.subcategory !== undefined ? { subcategory: updates.subcategory } : {}),
-      ...(updates.entityId ? { entityId: updates.entityId, entityType: updates.entityId } : {})
+      ...(updates.subcategory !== undefined ? { subcategory: updates.subcategory } : {})
     };
     txns[idx] = next;
-    return clone(next);
+
+    if (typeof updates.category === 'string' || updates.entityId) {
+      const latestMap = resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+      const prior = latestMap[txnId];
+      const decision = buildCategoryDecisionRecord({
+        profileId: resolved,
+        txnId,
+        supersedesDecisionId: prior?.decisionId || null,
+        prediction: {
+          category: typeof updates.category === 'string' ? updates.category : (prior?.finalCategory || current.category),
+          predictedCategory: prior?.predictedCategory || current.category,
+          entityType: updates.entityId || prior?.entityType || current.entityId || 'personal',
+          confidence: 0.99,
+          needsUserInput: false,
+          stage: 'user_correction',
+          reasonCode: 'learned_from_correction',
+          reason: 'learned from your correction',
+          topFeatures: []
+        }
+      });
+      await this.saveCategoryDecision(resolved, decision);
+    }
+
+    const decisionsByTxn = resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+    return this.materializeTxnWithDecision(next, decisionsByTxn);
   }
 
   async saveTransactionsAndBalance(profileId, nextTransactions, nextBalancePaise) {
@@ -1030,7 +1174,40 @@ export class InMemoryDemoRepository extends ProfileRepository {
       found.financialSnapshot.balancePaise = nextBalancePaise;
     }
     found.financialSnapshot.updatedAt = new Date().toISOString();
-    return clone(found.financialSnapshot);
+    delete this.weeklyAggregatesByProfile[resolved];
+    delete this.forecastsByProfile[resolved];
+    return this.getFinancialSnapshot(resolved);
+  }
+
+  async rebuildWeeklyAggregates(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const found = this.profiles[resolved];
+    if (!found) return { rows: [], weeks: [] };
+    const decisionsByTxn = resolveLatestDecisionsByTxn(this.categoryDecisionsByProfile[resolved] || []);
+    const view = buildWeeklyCategoryView(found.financialSnapshot.transactions || [], decisionsByTxn);
+    this.weeklyAggregatesByProfile[resolved] = view;
+    return clone(view);
+  }
+
+  async getAggregates(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const weekly = this.weeklyAggregatesByProfile[resolved] || (await this.rebuildWeeklyAggregates(resolved));
+    return {
+      daily: [],
+      monthly: [],
+      weekly: clone(weekly)
+    };
+  }
+
+  async getSavedForecast(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    return this.forecastsByProfile[resolved] ? clone(this.forecastsByProfile[resolved]) : null;
+  }
+
+  async saveForecast(profileId, forecast) {
+    const resolved = this.resolveProfileId(profileId);
+    this.forecastsByProfile[resolved] = clone(forecast);
+    return clone(forecast);
   }
 }
 

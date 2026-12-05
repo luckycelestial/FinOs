@@ -9,7 +9,14 @@ import { ProfileRepository } from './profileRepository.js';
 import { EventRepository } from './eventRepository.js';
 import { InMemoryDemoRepository } from './demoDataRepository.js';
 import { normalizeApprovalExpiry } from '../domain/approvalService.js';
-import { normalizeTransaction } from '../domain/transactionService.js';
+import {
+  normalizeTransaction,
+  buildWeeklyCategoryView
+} from '../domain/transactionService.js';
+import {
+  buildCategoryDecisionRecord,
+  resolveLatestDecisionsByTxn
+} from '../domain/categorizationEngine.js';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -494,20 +501,55 @@ export class PostgresFinosRepository extends ProfileRepository {
 
   async listTransactions(profileId) {
     const resolved = this.resolveProfileId(profileId);
-    const res = await this.pool.query(
-      'SELECT * FROM finos_transactions WHERE profile_id = $1 ORDER BY timestamp DESC',
-      [resolved]
-    );
-    return res.rows.map(mapTxnRow);
+    const [res, decisionsByTxn] = await Promise.all([
+      this.pool.query(
+        'SELECT * FROM finos_transactions WHERE profile_id = $1 ORDER BY timestamp DESC',
+        [resolved]
+      ),
+      this.getLatestDecisionsByTxn(resolved)
+    ]);
+    return res.rows.map((row) => {
+      const txn = mapTxnRow(row);
+      const dec = decisionsByTxn[txn.txnId];
+      if (!dec) {
+        return { ...txn, ledgerCategory: txn.category, categoryDecision: null };
+      }
+      return {
+        ...txn,
+        ledgerCategory: txn.category,
+        category: dec.finalCategory,
+        entityId: dec.entityType,
+        entityType: dec.entityType,
+        ambiguous: Boolean(dec.needsUserInput),
+        categoryDecision: dec
+      };
+    });
   }
 
   async getTransactionById(profileId, txnId) {
     const resolved = this.resolveProfileId(profileId);
-    const res = await this.pool.query(
-      'SELECT * FROM finos_transactions WHERE profile_id = $1 AND txn_id = $2',
-      [resolved, txnId]
-    );
-    return res.rowCount > 0 ? mapTxnRow(res.rows[0]) : null;
+    const [res, decisionsByTxn] = await Promise.all([
+      this.pool.query(
+        'SELECT * FROM finos_transactions WHERE profile_id = $1 AND txn_id = $2',
+        [resolved, txnId]
+      ),
+      this.getLatestDecisionsByTxn(resolved)
+    ]);
+    if (res.rowCount === 0) return null;
+    const txn = mapTxnRow(res.rows[0]);
+    const dec = decisionsByTxn[txn.txnId];
+    if (!dec) {
+      return { ...txn, ledgerCategory: txn.category, categoryDecision: null };
+    }
+    return {
+      ...txn,
+      ledgerCategory: txn.category,
+      category: dec.finalCategory,
+      entityId: dec.entityType,
+      entityType: dec.entityType,
+      ambiguous: Boolean(dec.needsUserInput),
+      categoryDecision: dec
+    };
   }
 
   async updateTransactionFields(profileId, txnId, updates) {
@@ -516,17 +558,38 @@ export class PostgresFinosRepository extends ProfileRepository {
     if (!existing) return null;
 
     const note = typeof updates.note === 'string' ? updates.note : existing.note;
-    const category = typeof updates.category === 'string' ? updates.category : existing.category;
     const subcategory =
       updates.subcategory !== undefined ? updates.subcategory : existing.subcategory;
-    const entityId = updates.entityId || existing.entityId;
 
+    // Immutable ledger rule: do NOT mutate category or entity_id on finos_transactions.
     await this.pool.query(
       `UPDATE finos_transactions
-       SET note = $1, category = $2, subcategory = $3, entity_id = $4
-       WHERE profile_id = $5 AND txn_id = $6`,
-      [note, category, subcategory, entityId, resolved, txnId]
+       SET note = $1, subcategory = $2
+       WHERE profile_id = $3 AND txn_id = $4`,
+      [note, subcategory, resolved, txnId]
     );
+
+    if (typeof updates.category === 'string' || updates.entityId) {
+      const latestMap = await this.getLatestDecisionsByTxn(resolved);
+      const prior = latestMap[txnId];
+      const decision = buildCategoryDecisionRecord({
+        profileId: resolved,
+        txnId,
+        supersedesDecisionId: prior?.decisionId || null,
+        prediction: {
+          category: typeof updates.category === 'string' ? updates.category : (prior?.finalCategory || existing.category),
+          predictedCategory: prior?.predictedCategory || existing.ledgerCategory || existing.category,
+          entityType: updates.entityId || prior?.entityType || existing.entityId || 'personal',
+          confidence: 0.99,
+          needsUserInput: false,
+          stage: 'user_correction',
+          reasonCode: 'learned_from_correction',
+          reason: 'learned from your correction',
+          topFeatures: []
+        }
+      });
+      await this.saveCategoryDecision(resolved, decision);
+    }
 
     return this.getTransactionById(resolved, txnId);
   }
@@ -675,6 +738,83 @@ export class PostgresFinosRepository extends ProfileRepository {
     return out;
   }
 
+  async listCategoryDecisions(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const res = await this.pool.query(
+      'SELECT * FROM finos_category_decisions WHERE profile_id = $1 ORDER BY created_at ASC',
+      [resolved]
+    );
+    return res.rows.map((r) => ({
+      decisionId: r.decision_id,
+      profileId: r.profile_id,
+      txnId: r.txn_id,
+      predictedCategory: r.predicted_category,
+      finalCategory: r.final_category,
+      entityType: r.entity_type,
+      confidence: Number(r.confidence),
+      stage: r.stage,
+      reasonCode: r.reason_code,
+      reasonDetail: r.reason_detail,
+      topFeatures: r.top_features || [],
+      needsUserInput: Boolean(r.needs_user_input),
+      supersedesDecisionId: r.supersedes_decision_id || null,
+      createdAt: new Date(r.created_at).toISOString()
+    }));
+  }
+
+  async getLatestDecisionsByTxn(profileId) {
+    const list = await this.listCategoryDecisions(profileId);
+    return resolveLatestDecisionsByTxn(list);
+  }
+
+  async saveCategoryDecision(profileId, decision) {
+    const resolved = this.resolveProfileId(profileId);
+    await this.pool.query(
+      `INSERT INTO finos_category_decisions
+        (decision_id, profile_id, txn_id, predicted_category, final_category, entity_type, confidence, stage, reason_code, reason_detail, top_features, needs_user_input, supersedes_decision_id, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       ON CONFLICT (decision_id) DO NOTHING`,
+      [
+        decision.decisionId,
+        resolved,
+        decision.txnId,
+        decision.predictedCategory,
+        decision.finalCategory,
+        decision.entityType || 'personal',
+        decision.confidence ?? 0,
+        decision.stage || 'deterministic_rule',
+        decision.reasonCode || 'unknown',
+        decision.reasonDetail || '',
+        JSON.stringify(decision.topFeatures || []),
+        Boolean(decision.needsUserInput),
+        decision.supersedesDecisionId || null,
+        decision.createdAt || new Date().toISOString()
+      ]
+    );
+    await this.rebuildWeeklyAggregates(resolved);
+    await this.pool.query('DELETE FROM finos_forecasts WHERE profile_id = $1', [resolved]);
+    await this.invalidateContextCache(resolved);
+    return { ...decision, profileId: resolved };
+  }
+
+  async getFeedbackExamples(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const res = await this.pool.query(
+      `SELECT d.final_category, d.entity_type, t.merchant, t.note, t.amount_paise
+       FROM finos_category_decisions d
+       JOIN finos_transactions t ON d.txn_id = t.txn_id
+       WHERE d.profile_id = $1 AND d.reason_code = 'learned_from_correction'`,
+      [resolved]
+    );
+    return res.rows.map((r) => ({
+      category: r.final_category,
+      entityType: r.entity_type || 'personal',
+      merchant: r.merchant || {},
+      note: r.note || '',
+      amountPaise: Number(r.amount_paise || 0)
+    }));
+  }
+
   async saveLearnedRule(profileId, { merchantKey, category, entityType, txnId }) {
     const resolved = this.resolveProfileId(profileId);
     if (merchantKey) {
@@ -686,7 +826,28 @@ export class PostgresFinosRepository extends ProfileRepository {
       );
     }
     if (txnId) {
-      await this.updateTransactionFields(resolved, txnId, { category, entityId: entityType });
+      const existing = await this.getTransactionById(resolved, txnId);
+      if (existing) {
+        const latestMap = await this.getLatestDecisionsByTxn(resolved);
+        const prior = latestMap[txnId];
+        const decision = buildCategoryDecisionRecord({
+          profileId: resolved,
+          txnId,
+          supersedesDecisionId: prior?.decisionId || null,
+          prediction: {
+            category,
+            predictedCategory: prior?.predictedCategory || existing.ledgerCategory || existing.category,
+            entityType: entityType || prior?.entityType || existing.entityId || 'personal',
+            confidence: 0.99,
+            needsUserInput: false,
+            stage: 'user_correction',
+            reasonCode: 'learned_from_correction',
+            reason: 'learned from your correction',
+            topFeatures: []
+          }
+        });
+        await this.saveCategoryDecision(resolved, decision);
+      }
     }
     return this.getLearnedRules(resolved);
   }
@@ -936,9 +1097,40 @@ export class PostgresFinosRepository extends ProfileRepository {
     return t;
   }
 
+  async rebuildWeeklyAggregates(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const [txnRes, decisionsByTxn] = await Promise.all([
+      this.pool.query('SELECT * FROM finos_transactions WHERE profile_id = $1 ORDER BY timestamp ASC', [resolved]),
+      this.getLatestDecisionsByTxn(resolved)
+    ]);
+    const txns = txnRes.rows.map(mapTxnRow);
+    const view = buildWeeklyCategoryView(txns, decisionsByTxn);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM finos_weekly_aggregates WHERE profile_id = $1', [resolved]);
+      for (const r of view.rows) {
+        await client.query(
+          `INSERT INTO finos_weekly_aggregates
+            (profile_id, week_start, category, entity_type, txn_count, total_debit_paise, total_credit_paise, net_cash_paise, updated_at)
+           VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,NOW())`,
+          [resolved, r.weekStart, r.category, r.entityType, r.txnCount, r.totalDebitPaise, r.totalCreditPaise, r.netCashPaise]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    return view;
+  }
+
   async getAggregates(profileId) {
     const resolved = this.resolveProfileId(profileId);
-    const [daily, monthly] = await Promise.all([
+    const [daily, monthly, weeklyView] = await Promise.all([
       this.pool.query(
         'SELECT day_date, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_daily_aggregates WHERE profile_id = $1 ORDER BY day_date DESC LIMIT 31',
         [resolved]
@@ -946,7 +1138,8 @@ export class PostgresFinosRepository extends ProfileRepository {
       this.pool.query(
         'SELECT month_key, txn_count, total_debit_paise, total_credit_paise, categories FROM finos_monthly_aggregates WHERE profile_id = $1 ORDER BY month_key DESC LIMIT 12',
         [resolved]
-      )
+      ),
+      this.rebuildWeeklyAggregates(resolved)
     ]);
     return {
       daily: daily.rows.map((r) => ({
@@ -962,8 +1155,31 @@ export class PostgresFinosRepository extends ProfileRepository {
         totalDebitPaise: Number(r.total_debit_paise),
         totalCreditPaise: Number(r.total_credit_paise),
         categories: r.categories || {}
-      }))
+      })),
+      weekly: weeklyView
     };
+  }
+
+  async getSavedForecast(profileId) {
+    const resolved = this.resolveProfileId(profileId);
+    const res = await this.pool.query(
+      'SELECT forecast_payload FROM finos_forecasts WHERE profile_id = $1',
+      [resolved]
+    );
+    return res.rowCount > 0 ? res.rows[0].forecast_payload : null;
+  }
+
+  async saveForecast(profileId, forecast) {
+    const resolved = this.resolveProfileId(profileId);
+    await this.pool.query(
+      `INSERT INTO finos_forecasts (profile_id, forecast_payload, computed_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (profile_id) DO UPDATE SET
+         forecast_payload = EXCLUDED.forecast_payload,
+         computed_at = NOW()`,
+      [resolved, JSON.stringify(forecast)]
+    );
+    return forecast;
   }
 
   async getContextCache(profileId, configVersion) {

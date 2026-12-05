@@ -145,6 +145,51 @@ CREATE TABLE IF NOT EXISTS finos_learned_rules (
   PRIMARY KEY (profile_id, merchant_key)
 );
 
+-- Linked Category Decision Audit Records (immutable ledger: transactions are never overwritten on recategorization)
+CREATE TABLE IF NOT EXISTS finos_category_decisions (
+  decision_id TEXT PRIMARY KEY,
+  profile_id TEXT NOT NULL REFERENCES finos_profiles(profile_id) ON DELETE CASCADE,
+  txn_id TEXT NOT NULL REFERENCES finos_transactions(txn_id) ON DELETE CASCADE,
+  predicted_category TEXT NOT NULL,
+  final_category TEXT NOT NULL,
+  entity_type TEXT NOT NULL DEFAULT 'personal',
+  confidence REAL NOT NULL DEFAULT 0,
+  stage TEXT NOT NULL,
+  reason_code TEXT NOT NULL,
+  reason_detail TEXT NOT NULL,
+  top_features JSONB NOT NULL DEFAULT '[]'::jsonb,
+  needs_user_input BOOLEAN NOT NULL DEFAULT FALSE,
+  supersedes_decision_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_finos_cat_decisions_txn
+  ON finos_category_decisions (profile_id, txn_id, created_at DESC);
+
+-- Derived Weekly Per-Category Aggregates (rebuildable from immutable transactions + category decisions)
+CREATE TABLE IF NOT EXISTS finos_weekly_aggregates (
+  profile_id TEXT NOT NULL REFERENCES finos_profiles(profile_id) ON DELETE CASCADE,
+  week_start DATE NOT NULL,
+  category TEXT NOT NULL,
+  entity_type TEXT NOT NULL DEFAULT 'personal',
+  txn_count INTEGER NOT NULL DEFAULT 0,
+  total_debit_paise BIGINT NOT NULL DEFAULT 0,
+  total_credit_paise BIGINT NOT NULL DEFAULT 0,
+  net_cash_paise BIGINT NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (profile_id, week_start, category, entity_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_finos_weekly_agg_lookup
+  ON finos_weekly_aggregates (profile_id, week_start DESC);
+
+-- Persisted Weekly Quantile Forecasts (shared with Anomaly Engine)
+CREATE TABLE IF NOT EXISTS finos_forecasts (
+  profile_id TEXT PRIMARY KEY REFERENCES finos_profiles(profile_id) ON DELETE CASCADE,
+  forecast_payload JSONB NOT NULL,
+  computed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- P2: Time-Based Partitioned Ledger Table (Monthly Range Partitions)
 CREATE TABLE IF NOT EXISTS finos_transactions_partitioned (
   txn_id TEXT NOT NULL,
