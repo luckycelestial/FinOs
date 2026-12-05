@@ -1251,6 +1251,117 @@ export default function MockPayment() {
     showToast(nextRule.enabled ? `UPI Round-Up ON (nearest ₹${nextRule.roundTo})` : 'UPI Round-Up turned OFF');
   };
 
+  const handleRedeemInvestment = async (fund, amount) => {
+    const redeemAmount = Math.max(0, Math.round(Number(amount || 0)));
+    if (!redeemAmount) return;
+    const redeemPaise = toPaise(redeemAmount);
+    soundFx.playSuccessChime();
+
+    const redeemTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amount: redeemAmount,
+        type: 'credit',
+        status: 'successful',
+        paymentSource: 'finos',
+        paymentMethod: 'SIP_REDEEM',
+        category: 'Investment Redemption',
+        entityId: 'internal_transfer',
+        merchant: {
+          id: `inv_${fund.id}`,
+          name: `Redeem: ${fund.name}`,
+          upiId: fund.upiId || 'sip.redeem@mock',
+          initial: 'I'
+        },
+        timestamp: new Date().toISOString(),
+        note: 'Redeemed to liquid balance'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const prevAdds = curr.moduleState?.sipAdditions || {};
+      updatedLedger = {
+        ...curr,
+        balancePaise: addPaise(curr.balancePaise, redeemPaise),
+        transactions: [redeemTxn, ...curr.transactions],
+        moduleState: {
+          ...curr.moduleState,
+          sipAdditions: {
+            ...prevAdds,
+            [fund.id]: (prevAdds[fund.id] || 0) - redeemAmount
+          }
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    trackEvent('payment_completed', 'investments', { fundId: fund.id, redeemAmount });
+    showToast(`Redeemed ₹${formatINR(redeemAmount)} from ${fund.name}`);
+  };
+
+  const handleCreateSipFund = ({ name, category, monthlySip }) => {
+    soundFx.playKeypadClick();
+    const newFund = {
+      id: `inv_custom_${Date.now().toString(36)}`,
+      name,
+      upiId: `${name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'sip'}@mock`,
+      category: category || 'Index',
+      value: 0,
+      monthlySip,
+      returnPct: '+12.5%'
+    };
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const existing = Array.isArray(curr.moduleState?.customFunds) ? curr.moduleState.customFunds : [];
+      updatedLedger = {
+        ...curr,
+        moduleState: {
+          ...curr.moduleState,
+          customFunds: [...existing, newFund]
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+    if (updatedLedger) pushDemoSnapshot(activeProfileId, updatedLedger);
+    showToast(`Started SIP "${name}" (₹${formatINR(monthlySip)}/mo)`);
+  };
+
+  const handleToggleSipPause = (fundId) => {
+    soundFx.playKeypadClick();
+    let updatedLedger = null;
+    let nowPaused = false;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const prevPaused = curr.moduleState?.sipPaused || {};
+      nowPaused = !prevPaused[fundId];
+      updatedLedger = {
+        ...curr,
+        moduleState: {
+          ...curr.moduleState,
+          sipPaused: {
+            ...prevPaused,
+            [fundId]: nowPaused
+          }
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+    if (updatedLedger) pushDemoSnapshot(activeProfileId, updatedLedger);
+    showToast(nowPaused ? 'SIP paused' : 'SIP resumed');
+  };
+
   const handleResolveApproval = async (req, decision) => {
     soundFx.playKeypadClick();
     try {
@@ -1896,11 +2007,17 @@ export default function MockPayment() {
 
                 {paymentStep === 'idle' && workspaceScreen === 'investments' && (
                   <InvestmentsScreen
+                    profileId={activeProfileId}
+                    personaId={personaConfig.id}
                     balance={activeBalanceRupees}
                     transactions={activeLedger.transactions}
                     moduleState={activeLedger.moduleState}
                     onBack={() => setWorkspaceScreen('personal')}
                     onTriggerPayment={handleTriggerModulePayment}
+                    onRedeemInvestment={handleRedeemInvestment}
+                    onCreateSipFund={handleCreateSipFund}
+                    onToggleSipPause={handleToggleSipPause}
+                    onOpenSavings={() => setWorkspaceScreen('savings')}
                     onOpenTotalInsights={() => {
                       setWorkspaceScreen(null);
                       setNavTab('insights');

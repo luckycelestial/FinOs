@@ -20,6 +20,7 @@ import { formatINR } from '../utils/mockData';
 import { finosApi } from '../services/finosApi';
 import { PERSONA_CONFIGS } from '../config/personaEngine';
 import { computeSavingsSummary } from '../utils/savingsModel';
+import { getMergedInvestmentPortfolio } from '../utils/investmentsModel';
 import DynamicPersonaModules from './DynamicPersonaModules';
 import SpaceInsightsAndHistory from './SpaceInsightsAndHistory';
 
@@ -82,6 +83,7 @@ export function PersonalScreen({
     studentCfg.modules.find((m) => m.id === 'split_bills')
   ].filter(Boolean);
   const savingsSummary = computeSavingsSummary(personaId, profileId, moduleState);
+  const invSummary = getMergedInvestmentPortfolio(personaId, profileId, moduleState);
 
   return (
     <div className="oled-flow-screen">
@@ -120,7 +122,9 @@ export function PersonalScreen({
             <ChevronRight size={15} style={{ color: 'var(--finos-text-muted)' }} />
           </div>
           <strong style={{ fontSize: '0.9rem', color: 'var(--finos-text)' }}>Investments</strong>
-          <span style={{ fontSize: '0.73rem', color: 'var(--finos-text-muted)' }}>SIPs &amp; Portfolio</span>
+          <span style={{ fontSize: '0.73rem', color: '#00b9f1', fontWeight: 700 }}>
+            ₹{formatINR(invSummary.totalValue)} · ₹{formatINR(invSummary.totalMonthlySip)}/mo
+          </span>
         </button>
       </div>
 
@@ -456,25 +460,45 @@ export function SavingsScreen({
   );
 }
 
-/* 3. INVESTMENTS SCREEN (Nested under Personal) */
+/* 3. INVESTMENTS SCREEN (Nested under Personal — Portfolio, Allocation, SIP Toggle, Invest & Redeem) */
 export function InvestmentsScreen({
+  profileId = 'professional',
+  personaId = 'professional',
   balance,
   transactions,
   moduleState,
   onBack,
   onTriggerPayment,
+  onRedeemInvestment,
+  onCreateSipFund,
+  onToggleSipPause,
+  onOpenSavings,
   onOpenTotalInsights,
   onOpenTotalHistory
 }) {
-  const invMod = PERSONA_CONFIGS.professional.modules.find((m) => m.id === 'investments');
-  const funds = invMod?.data?.funds || [];
-  const sipAdditions = moduleState?.sipAdditions || {};
-  const txnSipTotal = (transactions || [])
-    .filter((t) => /sip|invest/i.test(`${t.category || ''} ${t.merchant?.name || ''}`) && !t.idSeeded)
-    .reduce((s, t) => s + Number(t.amount || 0), 0);
-  const totalValue =
-    funds.reduce((s, f) => s + Number(f.value || 0) + Number(sipAdditions[f.id] || 0), 0) +
-    (Object.keys(sipAdditions).length === 0 ? txnSipTotal : 0);
+  const { funds, totalValue, totalMonthlySip, allocation } = getMergedInvestmentPortfolio(
+    personaId,
+    profileId,
+    moduleState
+  );
+  const [showNewSip, setShowNewSip] = useState(false);
+  const [fundName, setFundName] = useState('');
+  const [fundCategory, setFundCategory] = useState('Index');
+  const [fundMonthlySip, setFundMonthlySip] = useState('2500');
+  const [customAmounts, setCustomAmounts] = useState({});
+
+  const handleCreateSip = (e) => {
+    e.preventDefault();
+    if (!fundName.trim() || Number(fundMonthlySip) <= 0) return;
+    onCreateSipFund?.({
+      name: fundName.trim(),
+      category: fundCategory,
+      monthlySip: Math.max(500, Math.round(Number(fundMonthlySip)))
+    });
+    setFundName('');
+    setFundMonthlySip('2500');
+    setShowNewSip(false);
+  };
 
   return (
     <div className="oled-flow-screen">
@@ -484,32 +508,185 @@ export function InvestmentsScreen({
         onBack={onBack}
       />
 
-      <div className="finos-module-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <span className="finos-item-meta">Portfolio Value ({invMod?.data?.gainPercent || '+14.2%'})</span>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#00b976' }}>
-            ₹{formatINR(totalValue)}
+      {/* Polished Wealth Hero Card + Asset Allocation Bar */}
+      <div className="finos-module-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+          <div>
+            <span className="finos-item-meta">Total Portfolio Value</span>
+            <div style={{ fontSize: '1.55rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: '#00b976' }}>
+              ₹{formatINR(totalValue)}
+            </div>
+            <span className="finos-item-meta" style={{ fontSize: '0.72rem' }}>
+              Active SIPs: ₹{formatINR(totalMonthlySip)}/mo · Liquid: ₹{formatINR(balance)}
+            </span>
           </div>
+          <span className="finos-status-tag approved" style={{ flexShrink: 0 }}>+14.8% XIRR</span>
         </div>
-        <TrendingUp size={24} style={{ color: '#00b9f1' }} />
+
+        {/* Multi-segment Asset Allocation Bar */}
+        <div style={{ display: 'flex', height: 10, borderRadius: 999, overflow: 'hidden', gap: 2 }}>
+          {allocation.map((seg) => (
+            <div
+              key={seg.label}
+              style={{ width: `${Math.max(4, seg.pct)}%`, background: seg.color }}
+              title={`${seg.label}: ₹${formatINR(seg.amount)} (${seg.pct}%)`}
+            />
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
+          {allocation.map((seg) => (
+            <span key={seg.label} className="finos-item-meta" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem' }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: seg.color }} />
+              {seg.label} {seg.pct}%
+            </span>
+          ))}
+        </div>
+
+        {onOpenSavings && (
+          <div className="finos-row-between" style={{ paddingTop: '0.15rem', borderTop: '1px solid var(--finos-border)' }}>
+            <span className="finos-item-meta" style={{ fontSize: '0.72rem' }}>Need liquid emergency safety?</span>
+            <button type="button" className="finos-text-link" onClick={onOpenSavings} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <PiggyBank size={13} /> Open Savings Vaults
+            </button>
+          </div>
+        )}
       </div>
 
-      <DynamicPersonaModules
-        personaConfig={PERSONA_CONFIGS.professional}
-        modules={invMod ? [invMod] : []}
-        balance={balance}
-        transactions={transactions}
-        moduleState={moduleState}
-        showRankingMeta={false}
-        onTriggerPayment={onTriggerPayment}
-      />
+      {/* Holdings Header + New SIP Button */}
+      <div className="finos-row-between" style={{ padding: '0 0.15rem' }}>
+        <strong style={{ fontSize: '0.88rem', color: 'var(--finos-text)' }}>
+          Mutual Funds &amp; SIPs ({funds.length})
+        </strong>
+        <button type="button" className="finos-action-pill" onClick={() => setShowNewSip((v) => !v)}>
+          <Plus size={12} />
+          <span>{showNewSip ? 'Cancel' : 'New SIP'}</span>
+        </button>
+      </div>
+
+      {showNewSip && (
+        <form onSubmit={handleCreateSip} className="finos-module-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <input
+            type="text"
+            className="finos-input"
+            placeholder="Fund name (e.g. Motilal Midcap Direct)"
+            value={fundName}
+            onChange={(e) => setFundName(e.target.value)}
+            required
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+            <select className="finos-input" value={fundCategory} onChange={(e) => setFundCategory(e.target.value)}>
+              <option value="Index">Equity Index</option>
+              <option value="Flexi-Cap">Flexi-Cap</option>
+              <option value="Debt">Liquid / Debt</option>
+            </select>
+            <input
+              type="number"
+              className="finos-input"
+              placeholder="Monthly SIP ₹"
+              min="500"
+              value={fundMonthlySip}
+              onChange={(e) => setFundMonthlySip(e.target.value)}
+              required
+            />
+          </div>
+          <button type="submit" className="oled-primary-btn" style={{ padding: '0.55rem' }}>
+            Start New SIP Plan
+          </button>
+        </form>
+      )}
+
+      {/* Interactive Fund Cards */}
+      <div className="finos-sub-list">
+        {funds.map((fund) => {
+          const customVal = customAmounts[fund.id] ?? '';
+          const customNum = Number(customVal);
+          return (
+            <div key={fund.id} className="finos-module-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              <div className="finos-row-between" style={{ gap: '0.5rem' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <span className="finos-item-title">{fund.name}</span>
+                    <span className="finos-status-tag approved" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>
+                      {fund.category}
+                    </span>
+                  </div>
+                  <div className="finos-item-meta" style={{ marginTop: 2 }}>
+                    Value <strong>₹{formatINR(fund.liveValue)}</strong> · SIP ₹{formatINR(fund.monthlySip)}/mo ({fund.returnPct})
+                  </div>
+                </div>
+                {onToggleSipPause && (
+                  <button
+                    type="button"
+                    className={`finos-action-pill ${fund.isPaused ? '' : 'approve'}`}
+                    onClick={() => onToggleSipPause(fund.id)}
+                    style={{ flexShrink: 0, fontSize: '0.68rem' }}
+                  >
+                    <span>{fund.isPaused ? 'Paused' : 'SIP Active'}</span>
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+                <input
+                  type="number"
+                  className="finos-input"
+                  placeholder="Custom ₹"
+                  min="500"
+                  value={customVal}
+                  onChange={(e) => setCustomAmounts((p) => ({ ...p, [fund.id]: e.target.value }))}
+                  style={{ flex: '1 1 90px', minWidth: 0, padding: '0.35rem 0.55rem', fontSize: '0.78rem' }}
+                />
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="finos-action-pill"
+                    disabled={balance < (Number.isFinite(customNum) && customNum > 0 ? customNum : 2500)}
+                    onClick={() => {
+                      const amt = Number.isFinite(customNum) && customNum > 0 ? Math.round(customNum) : 2500;
+                      onTriggerPayment?.({
+                        id: fund.id,
+                        name: fund.name,
+                        upiId: fund.upiId,
+                        category: 'SIP Investment',
+                        amount: amt,
+                        note: `SIP top-up: ${fund.name}`,
+                        initial: fund.name.charAt(0),
+                        sipFundId: fund.id
+                      });
+                      setCustomAmounts((p) => ({ ...p, [fund.id]: '' }));
+                    }}
+                  >
+                    <ArrowUpRight size={12} />
+                    <span>{Number.isFinite(customNum) && customNum > 0 ? `Invest ₹${formatINR(Math.round(customNum))}` : '+₹2,500'}</span>
+                  </button>
+                  {onRedeemInvestment && fund.liveValue > 0 && (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() => {
+                        const amt = Math.min(fund.liveValue, Number.isFinite(customNum) && customNum > 0 ? Math.round(customNum) : 2500);
+                        onRedeemInvestment(fund, amt);
+                        setCustomAmounts((p) => ({ ...p, [fund.id]: '' }));
+                      }}
+                    >
+                      <ArrowDownLeft size={12} />
+                      <span>Redeem</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
       <SpaceInsightsAndHistory
         space="investments"
         spaceLabel="Investments"
         transactions={transactions}
         balance={balance}
-        extraMeta={{ portfolioValue: totalValue }}
+        extraMeta={{ portfolioValue: totalValue, monthlySip: totalMonthlySip }}
         onOpenTotalInsights={onOpenTotalInsights}
         onOpenTotalHistory={onOpenTotalHistory}
       />
