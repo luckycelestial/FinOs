@@ -109,6 +109,29 @@ export function categorizeTransaction({
     };
   }
 
+  // 1b. Explicit business supplier/sales/investment category takes precedence over ambiguous merchant substrings (e.g. "Metro Paper")
+  const explicitCat = String(existingCategory || merchant?.category || '').trim();
+  if (/supplier|inventory|raw stock|b2b|packaging/i.test(explicitCat)) {
+    return {
+      category: explicitCat || 'Supplier Payment',
+      entityType: 'business',
+      confidence: 0.94,
+      ambiguous: false,
+      source: 'explicit_business_category',
+      reason: `Preserved explicit business category "${explicitCat}".`
+    };
+  }
+  if (/sales|invoice|receivable/i.test(explicitCat)) {
+    return {
+      category: explicitCat || 'Sales',
+      entityType: 'business',
+      confidence: 0.94,
+      ambiguous: false,
+      source: 'explicit_business_category',
+      reason: `Preserved explicit business category "${explicitCat}".`
+    };
+  }
+
   // 2. Match deterministic keyword rules
   for (const rule of CATEGORY_RULES) {
     if (rule.keywords.some((kw) => haystack.includes(kw))) {

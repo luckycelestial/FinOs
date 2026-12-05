@@ -468,7 +468,13 @@ export function InvestmentsScreen({
 }) {
   const invMod = PERSONA_CONFIGS.professional.modules.find((m) => m.id === 'investments');
   const funds = invMod?.data?.funds || [];
-  const totalValue = funds.reduce((s, f) => s + Number(f.value || 0), 0);
+  const sipAdditions = moduleState?.sipAdditions || {};
+  const txnSipTotal = (transactions || [])
+    .filter((t) => /sip|invest/i.test(`${t.category || ''} ${t.merchant?.name || ''}`) && !t.idSeeded)
+    .reduce((s, t) => s + Number(t.amount || 0), 0);
+  const totalValue =
+    funds.reduce((s, f) => s + Number(f.value || 0) + Number(sipAdditions[f.id] || 0), 0) +
+    (Object.keys(sipAdditions).length === 0 ? txnSipTotal : 0);
 
   return (
     <div className="oled-flow-screen">
@@ -778,7 +784,7 @@ export function BusinessGraphScreen({
       const res = await finosApi.settleBusinessParty(profileId, party.id);
       setGraph(res);
       if (party.role === 'customer' && party.amount > 0) {
-        onSimulateIncoming?.(party.amount);
+        onSimulateIncoming?.(party.amount, party.name);
       }
       onToast?.(`Marked ${party.name} settled in Neo4j`);
     } catch (err) {

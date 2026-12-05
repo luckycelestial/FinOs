@@ -233,7 +233,7 @@ export default function QRScanner({
             }}
           >
             <QrCode size={18} />
-            <span>Mock QR &gt; {featuredMerchant.name}</span>
+            <span>Mock QR  •  {featuredMerchant.name}</span>
           </button>
 
           <button

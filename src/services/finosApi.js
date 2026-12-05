@@ -252,5 +252,37 @@ export const finosApi = {
       `/graph/${encodeURIComponent(profileId)}/business/party/${encodeURIComponent(partyId)}/settle`,
       { method: 'POST', body: {} }
     );
+  },
+
+  fetchHealth() {
+    return requestJson('/health');
+  },
+
+  fetchAggregates(profileId, signal) {
+    return requestJson(`/aggregates/${encodeURIComponent(profileId)}`, { signal });
+  },
+
+  fetchSystemMetrics(signal) {
+    return requestJson('/system/metrics', { signal });
+  },
+
+  processOutbox() {
+    return requestJson('/system/outbox/process', { method: 'POST', body: {} });
+  },
+
+  runMinimization() {
+    return requestJson('/system/minimize', { method: 'POST', body: {} });
+  },
+
+  runArchival() {
+    return requestJson('/system/archive', { method: 'POST', body: {} });
+  },
+
+  runFailureLab(scenario) {
+    return requestJson('/system/failure-lab', { method: 'POST', body: { scenario } });
+  },
+
+  getExportCsvUrl(profileId) {
+    return `${getApiBaseUrl()}/transactions/${encodeURIComponent(profileId)}/export`;
   }
 };

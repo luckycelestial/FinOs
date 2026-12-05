@@ -12,6 +12,7 @@ import {
   Database,
   ExternalLink
 } from 'lucide-react';
+import { finosApi } from '../services/finosApi';
 
 const RELATIONSHIP_LABELS = {
   spouse: 'Spouse / Partner',
@@ -28,9 +29,12 @@ export function ProfilePage({
   backendProfile,
   pinnedFeatures = [],
   enabledSpaces = { personal: true, family: true, business: true, investments: true },
+  customGoals = [],
+  onCreateGoal,
   onToggleSpace,
   onSaveSettings,
   onTogglePinFeature,
+  onOpenInfraConsole,
   onToast
 }) {
   const initialControlMode =
@@ -76,6 +80,22 @@ export function ProfilePage({
     setGoals(Array.isArray(backendProfile.intent?.goals) ? backendProfile.intent.goals : []);
   }, [backendProfile, personaConfig?.id, personaConfig?.profile?.name]);
 
+  // STATIC-014: Keep ProfilePage family members synced with Neo4j Family Graph
+  useEffect(() => {
+    let active = true;
+    finosApi
+      .fetchFamilyGraph(profileId)
+      .then((res) => {
+        if (active && Array.isArray(res?.members)) {
+          setFamilyMembers(res.members);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [profileId]);
+
   const isParentalControlled = controlMode === 'parental_controlled';
   const availableFeatures = [
     ...(personaConfig?.quickActions || []).map((q) => ({ id: q.id, label: q.label, kind: 'Action' })),
@@ -108,28 +128,42 @@ export function ProfilePage({
     );
   };
 
-  const handleAddFamilyMember = (e) => {
+  const handleAddFamilyMember = async (e) => {
     e.preventDefault();
     if (!memberName.trim() || isParentalControlled) return;
-    const nextMember = {
-      id: `fam-${Date.now().toString(36)}`,
+    const payload = {
       name: memberName.trim(),
       relationship: memberRelation,
-      ageGroup: memberRelation === 'child' ? memberAgeGroup : memberAgeGroup,
+      ageGroup: memberAgeGroup,
       monthlyAllowance: Math.max(0, Number(memberAllowance) || 0)
     };
-    const nextList = [...familyMembers, nextMember];
-    setFamilyMembers(nextList);
     setMemberName('');
     setMemberAllowance('');
-    persistUpdate({ familyMembers: nextList }, `Added ${nextMember.name} (${RELATIONSHIP_LABELS[nextMember.relationship]})`);
+    try {
+      const graphRes = await finosApi.addFamilyGraphMember(profileId, payload);
+      const nextList = Array.isArray(graphRes?.members) ? graphRes.members : [...familyMembers, { id: `fam-${Date.now().toString(36)}`, ...payload }];
+      setFamilyMembers(nextList);
+      await persistUpdate({ familyMembers: nextList }, `Added ${payload.name} (${RELATIONSHIP_LABELS[payload.relationship]}) to Neo4j & Profile`);
+    } catch (_err) {
+      const nextMember = { id: `fam-${Date.now().toString(36)}`, ...payload };
+      const nextList = [...familyMembers, nextMember];
+      setFamilyMembers(nextList);
+      persistUpdate({ familyMembers: nextList }, `Added ${nextMember.name} (${RELATIONSHIP_LABELS[nextMember.relationship]})`);
+    }
   };
 
-  const handleRemoveFamilyMember = (id) => {
+  const handleRemoveFamilyMember = async (id) => {
     if (isParentalControlled) return;
-    const nextList = familyMembers.filter((m) => m.id !== id);
-    setFamilyMembers(nextList);
-    persistUpdate({ familyMembers: nextList }, 'Family member removed');
+    try {
+      const graphRes = await finosApi.removeFamilyGraphMember(profileId, id);
+      const nextList = Array.isArray(graphRes?.members) ? graphRes.members : familyMembers.filter((m) => m.id !== id);
+      setFamilyMembers(nextList);
+      await persistUpdate({ familyMembers: nextList }, 'Family member removed from Neo4j & Profile');
+    } catch (_err) {
+      const nextList = familyMembers.filter((m) => m.id !== id);
+      setFamilyMembers(nextList);
+      persistUpdate({ familyMembers: nextList }, 'Family member removed');
+    }
   };
 
   const handleAddGoal = (e) => {
@@ -143,6 +177,9 @@ export function ProfilePage({
     };
     const nextGoals = [...goals, newGoal];
     setGoals(nextGoals);
+    if (newGoal.targetAmount > 0 && onCreateGoal) {
+      onCreateGoal({ title: newGoal.title, target: newGoal.targetAmount, boostAmount: 500 });
+    }
     setGoalTitle('');
     setGoalTarget('');
     persistUpdate({ goals: nextGoals }, `Added goal: ${newGoal.title}`);
@@ -493,6 +530,30 @@ export function ProfilePage({
           })}
         </div>
       </section>
+
+      {/* Infrastructure & Observability Console */}
+      {onOpenInfraConsole && (
+        <section className="finos-profile-card compact">
+          <div className="finos-row-between">
+            <div>
+              <strong style={{ fontSize: '0.88rem', color: 'var(--finos-text)' }}>
+                Infrastructure &amp; SDK Console
+              </strong>
+              <p className="finos-item-meta">
+                Live API latency, PostgreSQL/Neo4j metrics, Failure Lab, Outbox &amp; 1M Benchmark
+              </p>
+            </div>
+            <button
+              type="button"
+              className="finos-action-pill approve"
+              onClick={onOpenInfraConsole}
+            >
+              <Database size={12} />
+              <span>Open Console</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Quick Persona Profiles */}
       <section className="finos-profile-card compact">

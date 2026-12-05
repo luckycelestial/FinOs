@@ -117,6 +117,43 @@ test('Scalability P0/P1/P2 endpoints respond and dashboard cache invalidates on 
 
     const statsAfterInvalidation = await requestJson(baseUrl, '/api/v1/system/outbox/stats');
     assert.equal(statsAfterInvalidation.body.contextCache.misses, 2);
+
+    const metricsRes = await requestJson(baseUrl, '/api/v1/system/metrics');
+    assert.equal(metricsRes.status, 200);
+    assert.ok(metricsRes.body.runtime.totalRequests >= 1);
+    assert.ok(metricsRes.body.runtime.intelligenceCalls.contextDashboard >= 3);
+
+    const labFunds = await requestJson(baseUrl, '/api/v1/system/failure-lab', {
+      method: 'POST',
+      body: { scenario: 'insufficient_funds' },
+    });
+    assert.equal(labFunds.status, 200);
+    assert.equal(labFunds.body.passedInvariant, true);
+
+    const labDup = await requestJson(baseUrl, '/api/v1/system/failure-lab', {
+      method: 'POST',
+      body: { scenario: 'duplicate_event' },
+    });
+    assert.equal(labDup.status, 200);
+    assert.equal(labDup.body.passedInvariant, true);
+
+    const assessSupplier = await requestJson(baseUrl, '/api/v1/payments/assess', {
+      method: 'POST',
+      body: {
+        profileId: 'velraj',
+        amountPaise: 50000,
+        merchant: { name: 'Metro Paper & Packaging', upiId: 'metropack@mock', category: 'Supplier Payment' },
+      },
+    });
+    assert.equal(assessSupplier.status, 200);
+    assert.equal(assessSupplier.body.categorization.entityType, 'business');
+
+    const assistantRes = await requestJson(baseUrl, '/api/v1/assistant/query', {
+      method: 'POST',
+      body: { profileId: 'velraj', question: 'Which customers owe my business money?' },
+    });
+    assert.equal(assistantRes.status, 200);
+    assert.match(assistantRes.body.answer, /Urban Craft Cafe|Studio North Co-op/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

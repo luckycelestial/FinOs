@@ -62,6 +62,7 @@ import PinPage from './PinPage';
 import ProcessingPage from './ProcessingPage';
 import PaymentSuccess from './PaymentSuccess';
 import TransactionHistoryModal from './TransactionHistoryModal';
+import InfrastructureConsoleModal from './InfrastructureConsoleModal';
 
 const STORAGE_KEY_LEDGERS = 'finos_profile_ledgers_v3';
 const STORAGE_KEY_STUDENT_PROFILE = 'finos_active_student_profile_v1';
@@ -259,6 +260,7 @@ export default function MockPayment() {
   const [isSecurityOpen, setIsSecurityOpen] = useState(false);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [isInfraOpen, setIsInfraOpen] = useState(false);
   const [forecastRefreshKey, setForecastRefreshKey] = useState(0);
   const [toastMsg, setToastMsg] = useState(null);
 
@@ -932,6 +934,32 @@ export default function MockPayment() {
           [pendingActionMeta.splitId]: true
         };
       }
+      if (pendingActionMeta?.emiId) {
+        nextModuleState.settledEmis = {
+          ...(nextModuleState.settledEmis || {}),
+          [pendingActionMeta.emiId]: true
+        };
+      }
+      if (pendingActionMeta?.billId) {
+        nextModuleState.settledBills = {
+          ...(nextModuleState.settledBills || {}),
+          [pendingActionMeta.billId]: true
+        };
+      }
+      if (pendingActionMeta?.expenseId) {
+        nextModuleState.settledExpenses = {
+          ...(nextModuleState.settledExpenses || {}),
+          [pendingActionMeta.expenseId]: true
+        };
+      }
+      if (pendingActionMeta?.sipFundId) {
+        nextModuleState.sipAdditions = {
+          ...(nextModuleState.sipAdditions || {}),
+          [pendingActionMeta.sipFundId]:
+            ((nextModuleState.sipAdditions || {})[pendingActionMeta.sipFundId] || 0) +
+            fromPaise(debitPaise)
+        };
+      }
 
       let extraTxns = [];
       const roundRule = nextModuleState.roundUpRule;
@@ -1417,11 +1445,12 @@ export default function MockPayment() {
     showToast(`Collected ₹${formatINR(invoice.amount)} from ${invoice.client}`);
   };
 
-  const handleSimulateIncoming = (amount) => {
+  const handleSimulateIncoming = async (amount, sourceLabel = null) => {
     const creditPaise = toPaise(amount);
     if (creditPaise <= 0) return;
     soundFx.playSuccessChime();
 
+    const isBiz = Boolean(sourceLabel) || activeProfileId === 'velraj' || activeProfileId === 'business';
     const creditTxn = normalizeClientTransaction(
       {
         txnId: generateDemoTxnId(),
@@ -1430,16 +1459,17 @@ export default function MockPayment() {
         type: 'credit',
         status: 'successful',
         paymentSource: 'finos',
-        category: 'QR Collection',
+        category: sourceLabel ? 'Sales' : 'QR Collection',
+        entityId: isBiz ? 'business' : 'personal',
         merchant: {
           id: `in_${Date.now()}`,
-          name: 'QR Customer',
+          name: sourceLabel || 'QR Customer',
           upiId: 'customer.demo@mock',
           avatarBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-          initial: 'Q'
+          initial: (sourceLabel || 'Q').charAt(0).toUpperCase()
         },
         timestamp: new Date().toISOString(),
-        note: 'Incoming UPI QR payment'
+        note: sourceLabel ? `Customer settlement: ${sourceLabel}` : 'Incoming UPI QR payment'
       },
       activeProfileId
     );
@@ -1458,10 +1488,26 @@ export default function MockPayment() {
       };
     });
 
-    if (updatedLedger) {
-      pushDemoSnapshot(activeProfileId, updatedLedger);
-      setForecastRefreshKey((k) => k + 1);
+    try {
+      await finosApi.createTransaction(activeProfileId, {
+        txnId: creditTxn.txnId,
+        type: 'credit',
+        amountPaise: creditTxn.amountPaise,
+        paymentSource: 'finos',
+        category: creditTxn.category,
+        entityId: creditTxn.entityId,
+        note: creditTxn.note,
+        status: 'successful',
+        paymentMethod: 'UPI_QR',
+        idempotencyKey: creditTxn.idempotencyKey,
+        merchant: creditTxn.merchant
+      });
+    } catch (_err) {
+      if (updatedLedger) {
+        pushDemoSnapshot(activeProfileId, updatedLedger);
+      }
     }
+    setForecastRefreshKey((k) => k + 1);
     trackEvent('payment_completed', 'receive_money', { type: 'credit', amount });
     showToast(`Received +₹${formatINR(amount)}`);
   };
@@ -2001,9 +2047,11 @@ export default function MockPayment() {
                         backendProfile={backendProfile}
                         pinnedFeatures={pinnedFeatures}
                         enabledSpaces={enabledSpaces}
+                        onCreateGoal={handleCreateGoal}
                         onToggleSpace={handleToggleSpace}
                         onSaveSettings={handleSaveProfileSettings}
                         onTogglePinFeature={handleTogglePinAndSync}
+                        onOpenInfraConsole={() => setIsInfraOpen(true)}
                         onToast={showToast}
                       />
                     ) : (
@@ -2268,6 +2316,12 @@ export default function MockPayment() {
         onClose={() => setIsAssistantOpen(false)}
         profileId={activeProfileId}
         personaConfig={personaConfig}
+      />
+
+      <InfrastructureConsoleModal
+        isOpen={isInfraOpen}
+        onClose={() => setIsInfraOpen(false)}
+        profileId={activeProfileId}
       />
 
       {toastMsg && (

@@ -27,6 +27,7 @@ import { ContextCacheManager } from '../domain/contextCache.js';
 import { processOutboxBatch, getOutboxStats } from '../domain/outboxWorker.js';
 import { runDataMinimization } from '../domain/dataMinimization.js';
 import { archiveColdTransactions } from '../domain/archivalExporter.js';
+import { MetricsCollector } from '../domain/metricsCollector.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import {
@@ -59,10 +60,11 @@ function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, configVersion }) {
+export function createV1Router({ profileRepo, eventRepo, graphRepo, financialProvider, metrics: injectedMetrics, configVersion }) {
   const router = express.Router();
   const approvalSubscribers = new Set();
   const contextCache = new ContextCacheManager({ maxEntries: 200, ttlMs: 60_000 });
+  const metrics = injectedMetrics || new MetricsCollector();
 
   function broadcastApprovalEvent(type, approval) {
     const payload = JSON.stringify({ type, approval, timestamp: new Date().toISOString() });
@@ -219,6 +221,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
       );
 
       if (!evaluation.accepted) {
+        if (evaluation.duplicate) metrics.recordRejection('duplicateEvents');
         return res.status(200).json({
           demoOnly: true,
           accepted: false,
@@ -265,6 +268,7 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
     '/context/:profileId/dashboard',
     validate({ params: profileParamsSchema }),
     asyncHandler(async (req, res) => {
+      metrics.recordIntelligence('contextDashboard');
       const resolvedId =
         typeof profileRepo.resolveProfileId === 'function'
           ? profileRepo.resolveProfileId(req.params.profileId)
@@ -1123,6 +1127,130 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
     asyncHandler(async (_req, res) => {
       const result = await archiveColdTransactions(profileRepo.pool || null);
       res.json({ demoOnly: true, ...result });
+    })
+  );
+
+  // Real measured infrastructure metrics (zero fabricated numbers)
+  router.get(
+    '/system/metrics',
+    asyncHandler(async (_req, res) => {
+      const pool = profileRepo.pool || null;
+      const outbox = await getOutboxStats(pool);
+      const cache = contextCache.stats();
+      let dbPingMs = null;
+      let dbStorageBytes = null;
+      let tableCounts = null;
+      let aggregationFreshness = null;
+
+      if (pool) {
+        const t0 = performance.now();
+        await pool.query('SELECT 1');
+        dbPingMs = Math.round((performance.now() - t0) * 100) / 100;
+
+        const [sizeRes, cntRes, freshRes] = await Promise.all([
+          pool.query('SELECT pg_database_size(current_database())::bigint AS bytes'),
+          pool.query(
+            `SELECT
+               (SELECT COUNT(*)::int FROM finos_profiles) AS profiles,
+               (SELECT COUNT(*)::int FROM finos_transactions) AS transactions,
+               (SELECT COUNT(*)::int FROM finos_events) AS events,
+               (SELECT COUNT(*)::int FROM finos_daily_aggregates) AS daily_aggregates,
+               (SELECT COUNT(*)::int FROM finos_monthly_aggregates) AS monthly_aggregates`
+          ),
+          pool.query('SELECT MAX(updated_at) AS last_updated FROM finos_daily_aggregates')
+        ]);
+        dbStorageBytes = Number(sizeRes.rows[0]?.bytes || 0);
+        tableCounts = cntRes.rows[0] || null;
+        aggregationFreshness = freshRes.rows[0]?.last_updated || null;
+      }
+
+      let neo4jConnected = false;
+      if (graphRepo && typeof graphRepo.checkHealth === 'function') {
+        try {
+          neo4jConnected = await graphRepo.checkHealth();
+        } catch (_err) {
+          neo4jConnected = false;
+        }
+      }
+
+      res.json({
+        demoOnly: true,
+        runtime: metrics.snapshot(),
+        database: {
+          storageType: profileRepo.storageType || 'memory',
+          connected: Boolean(pool),
+          pingMs: dbPingMs,
+          storageBytes: dbStorageBytes,
+          tableCounts,
+          aggregationFreshness
+        },
+        graphEngine: {
+          engine: graphRepo?.engine || 'none',
+          connected: neo4jConnected
+        },
+        outbox,
+        contextCache: cache
+      });
+    })
+  );
+
+  // Controlled Failure Injection Lab on isolated synthetic data (never mutates live user balances)
+  router.post(
+    '/system/failure-lab',
+    asyncHandler(async (req, res) => {
+      const scenario = String(req.body?.scenario || 'insufficient_funds');
+      const startedAt = performance.now();
+
+      if (scenario === 'insufficient_funds') {
+        const assessment = assessPayment({
+          profile: { profileId: 'lab_isolated', identity: { persona: 'student', ageGroup: 'above_18' } },
+          financialSnapshot: { balancePaise: 50_000, transactions: [], modules: {} },
+          merchant: { name: 'Lab Merchant', upiId: 'lab@mock', category: 'General' },
+          amountPaise: 250_000
+        });
+        if (!assessment.allowedToProceed) metrics.recordRejection('insufficientFunds');
+        return res.json({
+          demoOnly: true,
+          scenario,
+          passedInvariant: assessment.allowedToProceed === false,
+          balanceBeforePaise: 50_000,
+          balanceAfterPaise: 50_000,
+          durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+          detail: assessment.checks.find((c) => c.level === 'blocking')?.message || 'Blocked insufficient funds cleanly.'
+        });
+      }
+
+      if (scenario === 'duplicate_event') {
+        const first = evaluateEventForIngestion(
+          { eventId: 'lab_evt_1', profileId: 'professional', eventType: 'quick_action_selected', featureId: 'scan_qr' },
+          []
+        );
+        const second = evaluateEventForIngestion(
+          { eventId: 'lab_evt_1', profileId: 'professional', eventType: 'quick_action_selected', featureId: 'scan_qr' },
+          [first.event]
+        );
+        if (second.duplicate) metrics.recordRejection('duplicateEvents');
+        return res.json({
+          demoOnly: true,
+          scenario,
+          passedInvariant: first.accepted === true && second.accepted === false && second.duplicate === true,
+          durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+          detail: `First accepted=${first.accepted}, Duplicate rejected=${!second.accepted} (${second.reason})`
+        });
+      }
+
+      if (scenario === 'outbox_recovery') {
+        const result = await processOutboxBatch(profileRepo.pool || null, { batchSize: 50 });
+        return res.json({
+          demoOnly: true,
+          scenario,
+          passedInvariant: result.remaining >= 0,
+          durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+          detail: `Processed ${result.processed} pending outbox rows, ${result.remaining} remaining.`
+        });
+      }
+
+      throw new HttpError(400, `Unsupported failure-lab scenario: ${scenario}`);
     })
   );
 

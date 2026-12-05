@@ -17,6 +17,7 @@ import { DemoFinancialProvider } from './providers/demoFinancialProvider.js';
 import { createV1Router } from './routes/v1Routes.js';
 import { demoGuard } from './middleware/demoGuard.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
+import { MetricsCollector } from './domain/metricsCollector.js';
 
 export function createApp(overrides = {}) {
   const config = overrides.env || env;
@@ -25,6 +26,7 @@ export function createApp(overrides = {}) {
   const graphRepo = overrides.graphRepo || new InMemoryGraphRepository();
   const financialProvider =
     overrides.financialProvider || new DemoFinancialProvider(profileRepo, eventRepo);
+  const metrics = overrides.metrics || new MetricsCollector();
 
   const app = express();
 
@@ -48,6 +50,13 @@ export function createApp(overrides = {}) {
   );
 
   app.use(express.json({ limit: '256kb' }));
+  app.use((req, res, next) => {
+    const start = performance.now();
+    res.on('finish', () => {
+      metrics.recordRequest(performance.now() - start, res.statusCode);
+    });
+    next();
+  });
   app.use(demoGuard);
 
   app.use(
@@ -57,6 +66,7 @@ export function createApp(overrides = {}) {
       eventRepo,
       graphRepo,
       financialProvider,
+      metrics,
       configVersion: config.CONFIG_VERSION
     })
   );

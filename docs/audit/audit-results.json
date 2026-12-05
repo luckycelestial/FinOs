@@ -1,0 +1,67 @@
+{
+  "auditDate": "2026-12-05T07:25:00+05:30",
+  "repository": "/home/luckycelestial/Pavithran/G-Pay",
+  "verification": {
+    "frontendIntegrationTests": { "passed": 7, "failed": 0 },
+    "backendUnitTests": { "passed": 33, "failed": 0 },
+    "productionBuild": "passed",
+    "liveHealth": {
+      "storage": "postgresql",
+      "databaseConnected": true,
+      "graphEngine": "neo4j",
+      "neo4jConnected": true
+    }
+  },
+  "summary": {
+    "totalFeaturesAudited": 42,
+    "counts": {
+      "FULLY_FUNCTIONAL": 8,
+      "FUNCTIONAL_SIMULATION": 10,
+      "PARTIALLY_FUNCTIONAL": 6,
+      "STATIC": 7,
+      "UI_ONLY": 0,
+      "BACKEND_ONLY": 4,
+      "DISCONNECTED": 3,
+      "BROKEN": 0,
+      "MISSING": 3,
+      "EXTERNAL_DEPENDENCY": 1,
+      "UNVERIFIED": 0
+    },
+    "completionPercentages": {
+      "fullyFunctionalPct": 19.0,
+      "functionalSimulationPct": 23.8,
+      "partiallyFunctionalPct": 14.3,
+      "staticPct": 16.7,
+      "backendOnlyPct": 9.5,
+      "disconnectedPct": 7.1,
+      "missingPct": 7.1,
+      "externalDependencyPct": 2.4
+    }
+  },
+  "findings": [
+    { "id": "STATIC-001", "feature": "Post-Payment Group Split Display", "domain": "Individual", "classification": "PARTIALLY_FUNCTIONAL", "priority": "P1", "severity": "Medium", "effort": "Small", "file": "src/components/MockPayment.jsx:788-828" },
+    { "id": "STATIC-002", "feature": "Server-Paginated History & Backend CSV Export", "domain": "Individual", "classification": "PARTIALLY_FUNCTIONAL", "priority": "P1", "severity": "Medium", "effort": "Medium", "file": "src/components/TransactionHistoryModal.jsx:30-90" },
+    { "id": "STATIC-003", "feature": "Financial Assistant Neo4j Business Awareness", "domain": "Intelligence", "classification": "PARTIALLY_FUNCTIONAL", "priority": "P0", "severity": "High", "effort": "Small", "file": "backend/src/domain/assistantService.js" },
+    { "id": "STATIC-004", "feature": "Multi-Profile Child Guardrails & Limits", "domain": "Family", "classification": "PARTIALLY_FUNCTIONAL", "priority": "P1", "severity": "Medium", "effort": "Medium", "file": "src/components/DynamicPersonaModules.jsx:46-72" },
+    { "id": "STATIC-005", "feature": "Live Aggregates & Outbox Backfill on Seed/Snapshot", "domain": "Reliability", "classification": "PARTIALLY_FUNCTIONAL", "priority": "P0", "severity": "High", "effort": "Medium", "file": "backend/src/repositories/postgresRepository.js:65-110" },
+    { "id": "STATIC-006", "feature": "Categorization Precedence Over Explicit Merchant Category", "domain": "Intelligence", "classification": "PARTIALLY_FUNCTIONAL", "priority": "P1", "severity": "Medium", "effort": "Small", "file": "backend/src/domain/categorizationEngine.js" },
+    { "id": "STATIC-007", "feature": "Investments Portfolio & Mutual Fund Balances", "domain": "Individual", "classification": "STATIC", "priority": "P0", "severity": "High", "effort": "Medium", "file": "src/components/WorkspaceScreens.jsx:433-485" },
+    { "id": "STATIC-008", "feature": "Business 7-Day Cash-Flow Bar Chart", "domain": "Business", "classification": "STATIC", "priority": "P0", "severity": "High", "effort": "Medium", "file": "src/components/DynamicPersonaModules.jsx:618-662" },
+    { "id": "STATIC-009", "feature": "EMIs & Subscriptions Payment State", "domain": "Individual", "classification": "STATIC", "priority": "P2", "severity": "Medium", "effort": "Small", "file": "src/components/DynamicPersonaModules.jsx:421-469" },
+    { "id": "STATIC-010", "feature": "Family Household Budget Buckets", "domain": "Family", "classification": "STATIC", "priority": "P2", "severity": "Medium", "effort": "Small", "file": "src/components/DynamicPersonaModules.jsx:574-616" },
+    { "id": "STATIC-011", "feature": "Household Bills & Inventory Expenses Status", "domain": "Business", "classification": "STATIC", "priority": "P2", "severity": "Medium", "effort": "Small", "file": "src/components/DynamicPersonaModules.jsx:541-572,701-732" },
+    { "id": "STATIC-012", "feature": "Monthly Salary Allocation Breakdown", "domain": "Individual", "classification": "STATIC", "priority": "P3", "severity": "Low", "effort": "Medium", "file": "src/components/DynamicPersonaModules.jsx:327-380" },
+    { "id": "STATIC-013", "feature": "UPI Processing Pipeline Animation", "domain": "Individual", "classification": "STATIC", "priority": "P2", "severity": "Medium", "effort": "Small", "file": "src/components/ProcessingPage.jsx:22-45" },
+    { "id": "STATIC-014", "feature": "ProfilePage Family Editor vs Neo4j Graph", "domain": "Family", "classification": "DISCONNECTED", "priority": "P0", "severity": "High", "effort": "Small", "file": "src/components/ProfilePage.jsx:111-133" },
+    { "id": "STATIC-015", "feature": "ProfilePage Intent Goals vs SavingsScreen Vaults", "domain": "Individual", "classification": "DISCONNECTED", "priority": "P1", "severity": "Medium", "effort": "Medium", "file": "src/components/ProfilePage.jsx:135-155" },
+    { "id": "STATIC-016", "feature": "Simulated Incoming Credit Persistence", "domain": "Business", "classification": "DISCONNECTED", "priority": "P1", "severity": "Medium", "effort": "Small", "file": "src/components/MockPayment.jsx" },
+    { "id": "STATIC-017", "feature": "Daily & Monthly Aggregation API", "domain": "Infrastructure", "classification": "BACKEND_ONLY", "priority": "P2", "severity": "Medium", "effort": "Small", "file": "backend/src/routes/v1Routes.js:1080-1090" },
+    { "id": "STATIC-018", "feature": "Background Transactional Outbox Worker", "domain": "Reliability", "classification": "BACKEND_ONLY", "priority": "P0", "severity": "High", "effort": "Small", "file": "backend/src/domain/outboxWorker.js" },
+    { "id": "STATIC-019", "feature": "Automated Data Minimization Scheduler", "domain": "Reliability", "classification": "BACKEND_ONLY", "priority": "P2", "severity": "Medium", "effort": "Small", "file": "backend/src/domain/dataMinimization.js" },
+    { "id": "STATIC-020", "feature": "Cold Archival & ClickHouse Export Pipeline", "domain": "Infrastructure", "classification": "BACKEND_ONLY", "priority": "P2", "severity": "Low", "effort": "Medium", "file": "backend/src/domain/archivalExporter.js" },
+    { "id": "STATIC-021", "feature": "Authentication, Session Tokens & Tenant Isolation", "domain": "Reliability", "classification": "MISSING", "priority": "P0", "severity": "Critical", "effort": "Large", "file": "backend/src/middleware/demoGuard.js:1-7" },
+    { "id": "STATIC-022", "feature": "Infrastructure & Observability Console UI", "domain": "Infrastructure", "classification": "MISSING", "priority": "P1", "severity": "High", "effort": "Large", "file": "src/components/" },
+    { "id": "STATIC-023", "feature": "Startup Reconciliation & Crash Recovery", "domain": "Reliability", "classification": "MISSING", "priority": "P0", "severity": "High", "effort": "Medium", "file": "backend/src/server.js" },
+    { "id": "STATIC-024", "feature": "Live NPCI UPI Switch, Account Aggregator & Bank Rails", "domain": "Individual", "classification": "EXTERNAL_DEPENDENCY", "priority": "P3", "severity": "Critical", "effort": "Large", "file": "src/utils/upiParser.js" }
+  ]
+}
