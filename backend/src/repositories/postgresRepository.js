@@ -140,6 +140,56 @@ export class PostgresFinosRepository extends ProfileRepository {
         }
       }
     }
+    await this.backfillAggregatesIfEmpty();
+  }
+
+  async backfillAggregatesIfEmpty() {
+    const aggCheck = await this.pool.query('SELECT COUNT(*)::int AS cnt FROM finos_daily_aggregates');
+    if (aggCheck.rows[0].cnt > 0) return;
+
+    const txnsRes = await this.pool.query(
+      'SELECT txn_id, profile_id, entity_id, payment_source, type, amount_paise, category, status, timestamp FROM finos_transactions ORDER BY timestamp ASC'
+    );
+    if (txnsRes.rowCount === 0) return;
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const row of txnsRes.rows) {
+        const txnObj = {
+          txnId: row.txn_id,
+          type: row.type,
+          amountPaise: Number(row.amount_paise),
+          category: row.category || 'General',
+          status: row.status,
+          timestamp: row.timestamp instanceof Date ? row.timestamp.toISOString() : String(row.timestamp)
+        };
+        await this.applyIncrementalAggregate(client, row.profile_id, txnObj);
+        await client.query(
+          `INSERT INTO finos_transactions_partitioned
+            (txn_id, profile_id, entity_id, payment_source, type, amount_paise, category, status, timestamp)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           ON CONFLICT DO NOTHING`,
+          [
+            row.txn_id,
+            row.profile_id,
+            row.entity_id || 'personal',
+            row.payment_source || 'finos',
+            row.type,
+            Number(row.amount_paise),
+            row.category || 'General',
+            row.status,
+            txnObj.timestamp
+          ]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async seedFromDemo() {
@@ -486,8 +536,15 @@ export class PostgresFinosRepository extends ProfileRepository {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const existingRes = await client.query(
+        'SELECT txn_id FROM finos_transactions WHERE profile_id = $1',
+        [resolved]
+      );
+      const existingIds = new Set(existingRes.rows.map((r) => r.txn_id));
+
       for (const rawT of nextTransactions) {
         const t = normalizeTransaction(rawT, { profileId: resolved });
+        const isNew = !existingIds.has(t.txnId);
         await client.query(
           `INSERT INTO finos_transactions
             (txn_id, profile_id, entity_id, bank_account_id, bank_account_label, payment_source, type, amount_paise, currency, merchant, category, subcategory, note, timestamp, status, status_history, utr, payment_method, idempotency_key, original_txn_id, refunded_by_txn_id, ingestion_source, balance_applied, ambiguous, simulated)
@@ -528,6 +585,16 @@ export class PostgresFinosRepository extends ProfileRepository {
             true
           ]
         );
+        if (isNew) {
+          existingIds.add(t.txnId);
+          await this.applyIncrementalAggregate(client, resolved, t);
+          await this.enqueueOutbox(client, {
+            aggregateType: 'transaction',
+            aggregateId: t.txnId,
+            eventType: 'snapshot_transaction_recorded',
+            payload: { profileId: resolved, amountPaise: t.amountPaise, status: t.status, category: t.category }
+          });
+        }
       }
 
       if (typeof nextBalancePaise === 'number') {

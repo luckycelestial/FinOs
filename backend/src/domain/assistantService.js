@@ -23,6 +23,7 @@ export function runAssistantTools({
   events = [],
   approvals = [],
   learnedRules = {},
+  businessGraph = null,
   now = new Date()
 }) {
   const q = String(question || '').trim();
@@ -67,7 +68,8 @@ export function runAssistantTools({
         householdBills: modules.householdBills || [],
         splits: (modules.splits || []).filter((s) => !s.settled),
         rent: modules.salaryCashflow?.rentAmount || null,
-        businessOutflows: modules.cashFlow?.upcomingOutflows || null
+        businessOutflows: modules.cashFlow?.upcomingOutflows || null,
+        supplierPayables: (businessGraph?.suppliers || []).filter((s) => s.status !== 'settled')
       };
     },
     get_cashflow_forecast: (scenario = null) => {
@@ -84,7 +86,18 @@ export function runAssistantTools({
     },
     get_business_invoices: () => {
       toolsUsed.push('get_business_invoices');
-      return (modules.invoices || []).filter((i) => !i.collected);
+      const moduleInvoices = (modules.invoices || []).filter((i) => !i.collected);
+      const graphReceivables = (businessGraph?.customers || [])
+        .filter((c) => c.status !== 'settled')
+        .map((c) => ({
+          id: c.id,
+          client: c.name,
+          amount: Number(c.amount || 0),
+          overdue: c.status === 'overdue',
+          source: 'neo4j'
+        }));
+      const seen = new Set(moduleInvoices.map((i) => i.id));
+      return [...moduleInvoices, ...graphReceivables.filter((g) => !seen.has(g.id))];
     },
     get_ranking_explanations: () => {
       toolsUsed.push('get_ranking_explanations');

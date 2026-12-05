@@ -252,7 +252,9 @@ export function SavingsScreen({
           </div>
           <button
             type="button"
-            className={`finos-action-pill ${roundUpRule.enabled ? 'approve' : ''}`}
+            role="switch"
+            aria-checked={Boolean(roundUpRule.enabled)}
+            aria-label="Toggle UPI Round-Up Auto-Save"
             onClick={() =>
               onUpdateRoundUp?.({
                 ...roundUpRule,
@@ -260,8 +262,31 @@ export function SavingsScreen({
                 targetGoalId: roundUpRule.targetGoalId || goals[0]?.id
               })
             }
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '3px',
+              width: '54px',
+              height: '28px',
+              borderRadius: '9999px',
+              border: `1px solid ${roundUpRule.enabled ? '#00b976' : 'var(--finos-border-strong)'}`,
+              background: roundUpRule.enabled ? '#00b976' : 'var(--finos-surface-2, rgba(148,163,184,0.22))',
+              justifyContent: roundUpRule.enabled ? 'flex-end' : 'flex-start',
+              cursor: 'pointer',
+              flexShrink: 0,
+              transition: 'background 0.18s ease, border-color 0.18s ease'
+            }}
           >
-            <span>{roundUpRule.enabled ? 'ON' : 'OFF'}</span>
+            <span
+              style={{
+                width: '20px',
+                height: '20px',
+                borderRadius: '9999px',
+                background: '#ffffff',
+                boxShadow: '0 1px 4px rgba(0,0,0,0.25)'
+              }}
+            />
           </button>
         </div>
 
@@ -378,7 +403,7 @@ export function SavingsScreen({
                 />
               </div>
 
-              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
                 <input
                   type="number"
                   className="finos-input"
@@ -386,30 +411,32 @@ export function SavingsScreen({
                   min="50"
                   value={customVal}
                   onChange={(e) => setCustomAmounts((p) => ({ ...p, [goal.id]: e.target.value }))}
-                  style={{ flex: 1, padding: '0.35rem 0.55rem', fontSize: '0.78rem' }}
+                  style={{ flex: '1 1 90px', minWidth: 0, padding: '0.35rem 0.55rem', fontSize: '0.78rem' }}
                 />
-                <button
-                  type="button"
-                  className="finos-action-pill"
-                  disabled={goal.isComplete || !Number.isFinite(customNum) || customNum <= 0 || balance < customNum}
-                  onClick={() => {
-                    onBoostGoal?.({ ...goal, boostAmount: Math.round(customNum) });
-                    setCustomAmounts((p) => ({ ...p, [goal.id]: '' }));
-                  }}
-                >
-                  <span>Deposit</span>
-                </button>
-                {onWithdrawGoal && goal.currentSaved > 0 && (
+                <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
                   <button
                     type="button"
                     className="finos-action-pill"
-                    onClick={() => onWithdrawGoal(goal, Math.min(goal.currentSaved, Math.max(100, customNum || goal.boostAmount)))}
-                    title="Withdraw back to liquid balance"
+                    disabled={goal.isComplete || !Number.isFinite(customNum) || customNum <= 0 || balance < customNum}
+                    onClick={() => {
+                      onBoostGoal?.({ ...goal, boostAmount: Math.round(customNum) });
+                      setCustomAmounts((p) => ({ ...p, [goal.id]: '' }));
+                    }}
                   >
-                    <ArrowDownLeft size={12} />
-                    <span>Withdraw</span>
+                    <span>Deposit</span>
                   </button>
-                )}
+                  {onWithdrawGoal && goal.currentSaved > 0 && (
+                    <button
+                      type="button"
+                      className="finos-action-pill"
+                      onClick={() => onWithdrawGoal(goal, Math.min(goal.currentSaved, Math.max(100, customNum || goal.boostAmount)))}
+                      title="Withdraw back to liquid balance"
+                    >
+                      <ArrowDownLeft size={12} />
+                      <span>Withdraw</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           );

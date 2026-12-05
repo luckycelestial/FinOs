@@ -642,13 +642,18 @@ export function createV1Router({ profileRepo, eventRepo, graphRepo, financialPro
         throw new HttpError(404, `Profile not found: ${req.body.profileId}`);
       }
 
+      const businessGraph = graphRepo
+        ? await graphRepo.getBusinessGraph(bundle.profile.profileId).catch(() => null)
+        : null;
+
       const result = await answerFinancialQuestion({
         question: req.body.question,
         profile: bundle.profile,
         financialSnapshot: bundle.financialSnapshot,
         events: bundle.events,
         approvals: bundle.approvals,
-        learnedRules: bundle.learnedRules
+        learnedRules: bundle.learnedRules,
+        businessGraph
       });
 
       res.json({
