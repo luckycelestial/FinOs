@@ -13,15 +13,19 @@
       (function () {
         var path = window.location.pathname.toLowerCase();
         var routeMap = {
-          '/teen': { key: 'teen', title: 'FinOS Teen' },
-          '/teenager': { key: 'teen', title: 'FinOS Teen' },
-          '/student': { key: 'student', title: 'FinOS Student' },
-          '/pro': { key: 'pro', title: 'FinOS Pro' },
-          '/professional': { key: 'pro', title: 'FinOS Pro' },
-          '/parent': { key: 'parent', title: 'FinOS Family' },
-          '/business': { key: 'business', title: 'FinOS Business' }
+          '/ramesh': { key: 'ramesh', icon: 'pro', title: 'FinOS Ramesh' },
+          '/ashok': { key: 'ashok', icon: 'pro', title: 'FinOS Ashok' },
+          '/vikram': { key: 'vikram', icon: 'parent', title: 'FinOS Vikram' },
+          '/velraj': { key: 'velraj', icon: 'business', title: 'FinOS Velraj' },
+          '/teen': { key: 'teen', icon: 'teen', title: 'FinOS Teen' },
+          '/teenager': { key: 'teen', icon: 'teen', title: 'FinOS Teen' },
+          '/student': { key: 'student', icon: 'student', title: 'FinOS Student' },
+          '/pro': { key: 'pro', icon: 'pro', title: 'FinOS Pro' },
+          '/professional': { key: 'pro', icon: 'pro', title: 'FinOS Pro' },
+          '/parent': { key: 'parent', icon: 'parent', title: 'FinOS Family' },
+          '/business': { key: 'business', icon: 'business', title: 'FinOS Business' }
         };
-        var matched = { key: 'launcher', title: 'FinOS' };
+        var matched = { key: 'launcher', icon: 'finos', title: 'FinOS' };
         var keys = Object.keys(routeMap);
         for (var i = 0; i < keys.length; i++) {
           if (path === keys[i] || path.indexOf(keys[i] + '/') === 0) {
@@ -36,7 +40,7 @@
         document.head.appendChild(manifest);
         var touch = document.createElement('link');
         touch.rel = 'apple-touch-icon';
-        touch.href = '/icons/' + (matched.key === 'launcher' ? 'finos' : matched.key) + '-192.png';
+        touch.href = '/icons/' + matched.icon + '-192.png';
         document.head.appendChild(touch);
       })();
     </script>
