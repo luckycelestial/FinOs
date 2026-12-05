@@ -5,7 +5,7 @@ const PROFILE_GRAPH_PROFILES = {
     name: 'Vikram Sharma',
     businessName: 'Vikram Advisory',
     family: [
-      { id: 'vikram_ananya', name: 'Ananya Sharma', relationship: 'spouse', ageGroup: 'above_18', upiId: 'ananya@mockbank', monthlyAllowance: 12000 },
+      { id: 'vikram_priya', name: 'Priya Sharma', relationship: 'spouse', ageGroup: 'above_18', upiId: 'priya@mockbank', monthlyAllowance: 12000 },
       { id: 'vikram_aarav', name: 'Aarav Sharma', relationship: 'child', ageGroup: 'below_18', upiId: 'aarav.teen@mockbank', monthlyAllowance: 1500 },
       { id: 'vikram_kavya', name: 'Kavya Sharma', relationship: 'parent', ageGroup: 'above_18', upiId: 'kavya@mockbank', monthlyAllowance: 6000 }
     ]

@@ -608,7 +608,7 @@ function buildSeedProfiles() {
         enabledSpaces: { personal: true, family: true, business: false, investments: true }
       },
       familyMembers: [
-        { id: 'vikram_ananya', name: 'Ananya Sharma', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 12000 },
+        { id: 'vikram_priya', name: 'Priya Sharma', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 12000 },
         { id: 'vikram_aarav', name: 'Aarav Sharma', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 1500 },
         { id: 'vikram_kavya', name: 'Kavya Sharma', relationship: 'parent', ageGroup: 'above_18', monthlyAllowance: 6000 }
       ],
@@ -633,7 +633,7 @@ function buildSeedProfiles() {
         updatedAt: nowIso,
         transactions: [
           { txnId: 'TXN-VIK-301', amountPaise: toPaise(15000), type: 'internal_transfer', status: 'successful', paymentSource: 'finos', category: 'Investments', entityId: 'internal_transfer', timestamp: new Date(Date.now() - 5 * 3_600_000).toISOString(), merchant: { name: 'Nifty 50 Index SIP', upiId: 'nifty50.sip@mock' } },
-          { txnId: 'TXN-VIK-302', amountPaise: toPaise(12000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Family', entityId: 'personal', timestamp: new Date(Date.now() - 26 * 3_600_000).toISOString(), merchant: { name: 'Ananya Sharma (Spouse)', upiId: 'ananya@mockbank' } },
+          { txnId: 'TXN-VIK-302', amountPaise: toPaise(12000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Family', entityId: 'personal', timestamp: new Date(Date.now() - 26 * 3_600_000).toISOString(), merchant: { name: 'Priya Sharma (Spouse)', upiId: 'priya@mockbank' } },
           { txnId: 'TXN-VIK-303', amountPaise: toPaise(1500), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 48 * 3_600_000).toISOString(), merchant: { name: 'Aarav Sharma (Child)', upiId: 'aarav.teen@mockbank' } }
         ].map((t) => normalizeTransaction(t, { profileId: 'vikram' })),
         modules: {
