@@ -1,9 +1,56 @@
 import neo4j from 'neo4j-driver';
 
-function buildSeedFamilyMembers() {
+const PROFILE_GRAPH_PROFILES = {
+  vikram: {
+    name: 'Vikram Sharma',
+    businessName: 'Vikram Advisory',
+    family: [
+      { id: 'vikram_ananya', name: 'Ananya Sharma', relationship: 'spouse', ageGroup: 'above_18', upiId: 'ananya@mockbank', monthlyAllowance: 12000 },
+      { id: 'vikram_aarav', name: 'Aarav Sharma', relationship: 'child', ageGroup: 'below_18', upiId: 'aarav.teen@mockbank', monthlyAllowance: 1500 },
+      { id: 'vikram_kavya', name: 'Kavya Sharma', relationship: 'parent', ageGroup: 'above_18', upiId: 'kavya@mockbank', monthlyAllowance: 6000 }
+    ]
+  },
+  velraj: {
+    name: 'Velraj Nair',
+    businessName: 'Velraj Retail & Supply',
+    family: [
+      { id: 'velraj_lakshmi', name: 'Lakshmi Nair', relationship: 'spouse', ageGroup: 'above_18', upiId: 'lakshmi@mockbank', monthlyAllowance: 18000 },
+      { id: 'velraj_karthik', name: 'Karthik Nair', relationship: 'child', ageGroup: 'below_18', upiId: 'karthik.teen@mockbank', monthlyAllowance: 3500 },
+      { id: 'velraj_sundaram', name: 'Sundaram Nair', relationship: 'parent', ageGroup: 'above_18', upiId: 'sundaram@mockbank', monthlyAllowance: 10000 }
+    ]
+  },
+  ramesh: {
+    name: 'Ramesh Kumar',
+    businessName: 'Ramesh Field Ops',
+    family: [
+      { id: 'ramesh_sneha', name: 'Sneha Kumar', relationship: 'spouse', ageGroup: 'above_18', upiId: 'sneha@mockbank', monthlyAllowance: 5000 }
+    ]
+  },
+  ashok: {
+    name: 'Ashok Verma',
+    businessName: 'Verma Household',
+    family: [
+      { id: 'ashok_sunita', name: 'Sunita Verma', relationship: 'spouse', ageGroup: 'above_18', upiId: 'sunita@mockbank', monthlyAllowance: 9000 },
+      { id: 'ashok_rohan', name: 'Rohan Verma', relationship: 'child', ageGroup: 'above_18', upiId: 'rohan@mockbank', monthlyAllowance: 2500 }
+    ]
+  },
+  parent: {
+    name: 'Meera Nair',
+    businessName: 'Family Household',
+    family: [
+      { id: 'parent_aarav', name: 'Aarav', relationship: 'child', ageGroup: 'below_18', upiId: 'aarav.teen@mockbank', monthlyAllowance: 1000 },
+      { id: 'parent_riya', name: 'Riya', relationship: 'child', ageGroup: 'below_18', upiId: 'riya.teen@mockbank', monthlyAllowance: 1200 }
+    ]
+  }
+};
+
+function buildSeedFamilyMembers(profileId = 'professional') {
+  if (profileId === 'teenager') return [];
+  const custom = PROFILE_GRAPH_PROFILES[profileId]?.family;
+  if (custom) return custom.map((m) => ({ ...m }));
   return [
     {
-      id: 'fam_priya',
+      id: `${profileId}_fam_priya`,
       name: 'Priya',
       relationship: 'spouse',
       ageGroup: 'above_18',
@@ -11,7 +58,7 @@ function buildSeedFamilyMembers() {
       monthlyAllowance: 8000
     },
     {
-      id: 'fam_aarav',
+      id: `${profileId}_fam_aarav`,
       name: 'Aarav',
       relationship: 'child',
       ageGroup: 'below_18',
@@ -76,23 +123,23 @@ export class InMemoryGraphRepository {
   }
 
   ensureProfile(profileId) {
+    const profileMeta = PROFILE_GRAPH_PROFILES[profileId];
     if (!this.users[profileId]) {
       this.users[profileId] = {
         id: profileId,
-        name: profileId === 'student_hostel' ? 'Vikram' : profileId,
+        name: profileMeta?.name || (profileId === 'student_hostel' ? 'Vikram' : profileId),
         upiId: `${profileId}@finos`,
         ageGroup: profileId === 'teenager' ? 'below_18' : 'above_18',
         occupation: 'FinOS Member'
       };
     }
     if (!this.familyByProfile[profileId]) {
-      this.familyByProfile[profileId] =
-        profileId === 'teenager' ? [] : buildSeedFamilyMembers();
+      this.familyByProfile[profileId] = buildSeedFamilyMembers(profileId);
     }
     if (!this.businessByProfile[profileId]) {
       this.businessByProfile[profileId] = {
         id: profileId,
-        name: 'Kiran Studio & Retail'
+        name: profileMeta?.businessName || 'Kiran Studio & Retail'
       };
     }
     if (!this.partiesByProfile[profileId]) {
@@ -258,23 +305,53 @@ export class Neo4jGraphRepository {
   }
 
   async ensureSeededProfile(profileId) {
+    const profileMeta = PROFILE_GRAPH_PROFILES[profileId];
     const res = await this.runQuery(
       'MATCH (p:Person {id: $profileId}) RETURN p LIMIT 1',
       { profileId }
     );
-    if (res.records.length > 0) return;
+    if (res.records.length > 0) {
+      // Upgrade legacy shared fam_priya/fam_aarav edges to profile-distinct family graphs
+      const legacyCheck = await this.runQuery(
+        `MATCH (p:Person {id: $profileId})-[r:FAMILY_MEMBER]->(m:Person)
+         WHERE m.id IN ['fam_priya', 'fam_aarav']
+         RETURN count(m) AS legacyCount`,
+        { profileId }
+      );
+      const legacyCount = Number(legacyCheck.records[0]?.get('legacyCount') ?? 0);
+      if (legacyCount > 0 && profileMeta) {
+        await this.runQuery(
+          `MATCH (p:Person {id: $profileId})-[r:FAMILY_MEMBER]->(m:Person)
+           WHERE m.id IN ['fam_priya', 'fam_aarav']
+           DELETE r`,
+          { profileId }
+        );
+        await this.upsertUserNode({
+          profileId,
+          name: profileMeta.name,
+          upiId: `${profileId}@finos`,
+          ageGroup: 'above_18',
+          occupation: 'FinOS Member',
+          businessName: profileMeta.businessName
+        });
+        for (const fam of buildSeedFamilyMembers(profileId)) {
+          await this.addFamilyMember(profileId, fam);
+        }
+      }
+      return;
+    }
 
     await this.upsertUserNode({
       profileId,
-      name: profileId === 'student_hostel' ? 'Vikram' : 'Vikram Sharma',
+      name: profileMeta?.name || (profileId === 'student_hostel' ? 'Vikram' : 'FinOS Member'),
       upiId: `${profileId}@finos`,
       ageGroup: profileId === 'teenager' ? 'below_18' : 'above_18',
       occupation: 'FinOS Member',
-      businessName: 'Kiran Studio & Retail'
+      businessName: profileMeta?.businessName || 'Kiran Studio & Retail'
     });
 
     if (profileId !== 'teenager') {
-      for (const fam of buildSeedFamilyMembers()) {
+      for (const fam of buildSeedFamilyMembers(profileId)) {
         await this.addFamilyMember(profileId, fam);
       }
     }
