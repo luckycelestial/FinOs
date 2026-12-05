@@ -924,7 +924,7 @@ export default function MockPayment() {
         return prev;
       }
 
-      const nextBalancePaise = subtractPaise(current.balancePaise, debitPaise);
+      let nextBalancePaise = subtractPaise(current.balancePaise, debitPaise);
       const nextModuleState = { ...current.moduleState };
       if (pendingActionMeta?.splitId) {
         nextModuleState.settledSplits = {
@@ -933,10 +933,52 @@ export default function MockPayment() {
         };
       }
 
+      let extraTxns = [];
+      const roundRule = nextModuleState.roundUpRule;
+      if (roundRule?.enabled && inferredEntity !== 'internal_transfer') {
+        const roundTo = Number(roundRule.roundTo || 10);
+        const paidRupees = fromPaise(debitPaise);
+        const rem = paidRupees % roundTo;
+        const spare = rem > 0 ? Math.round((roundTo - rem) * 100) / 100 : 0;
+        const sparePaise = toPaise(spare);
+        const targetGoalId = roundRule.targetGoalId || 'sav_emerg';
+        if (spare > 0 && sparePaise > 0 && nextBalancePaise >= sparePaise) {
+          nextBalancePaise = subtractPaise(nextBalancePaise, sparePaise);
+          nextModuleState.goalBoosts = {
+            ...(nextModuleState.goalBoosts || {}),
+            [targetGoalId]: ((nextModuleState.goalBoosts || {})[targetGoalId] || 0) + spare
+          };
+          extraTxns = [
+            normalizeClientTransaction(
+              {
+                txnId: generateDemoTxnId(),
+                utr: generateDemoUtr(),
+                amount: spare,
+                type: 'internal_transfer',
+                status: 'successful',
+                paymentSource: 'finos',
+                paymentMethod: 'ROUND_UP_VAULT',
+                category: 'Savings Round-Up',
+                entityId: 'internal_transfer',
+                merchant: {
+                  id: `goal_${targetGoalId}`,
+                  name: 'Round-Up Auto-Save Vault',
+                  upiId: 'roundup.vault@mockbank',
+                  initial: 'R'
+                },
+                timestamp: new Date().toISOString(),
+                note: `Auto-saved spare change from ₹${paidRupees}`
+              },
+              originId
+            )
+          ];
+        }
+      }
+
       const nextLedger = {
         ...current,
         balancePaise: nextBalancePaise,
-        transactions: [newTxn, ...current.transactions],
+        transactions: [...extraTxns, newTxn, ...current.transactions],
         moduleState: nextModuleState
       };
       updatedLedgerForSync = nextLedger;
@@ -1076,6 +1118,109 @@ export default function MockPayment() {
     }
     trackEvent('savings_goal_updated', 'savings_goals', { goalId: goal.id, boostAmount: goal.boostAmount });
     showToast(`Boosted "${goal.title}" by ₹${goal.boostAmount}`);
+  };
+
+  const handleWithdrawGoal = (goal, amount) => {
+    const withdrawAmount = Math.max(0, Math.round(Number(amount || 0)));
+    if (!withdrawAmount) return;
+    const withdrawPaise = toPaise(withdrawAmount);
+    soundFx.playSuccessChime();
+
+    const withdrawTxn = normalizeClientTransaction(
+      {
+        txnId: generateDemoTxnId(),
+        utr: generateDemoUtr(),
+        amount: withdrawAmount,
+        type: 'credit',
+        status: 'successful',
+        paymentSource: 'finos',
+        paymentMethod: 'INTERNAL_VAULT',
+        category: 'Savings Withdrawal',
+        entityId: 'internal_transfer',
+        merchant: {
+          id: `goal_${goal.id}`,
+          name: `Vault Withdraw: ${goal.title}`,
+          upiId: 'goals.vault@mockbank',
+          initial: 'S'
+        },
+        timestamp: new Date().toISOString(),
+        note: 'Withdrawn to liquid balance'
+      },
+      activeProfileId
+    );
+
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const prevBoosts = curr.moduleState.goalBoosts || {};
+      updatedLedger = {
+        ...curr,
+        balancePaise: addPaise(curr.balancePaise, withdrawPaise),
+        transactions: [withdrawTxn, ...curr.transactions],
+        moduleState: {
+          ...curr.moduleState,
+          goalBoosts: {
+            ...prevBoosts,
+            [goal.id]: (prevBoosts[goal.id] || 0) - withdrawAmount
+          }
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+
+    if (updatedLedger) {
+      pushDemoSnapshot(activeProfileId, updatedLedger);
+      setForecastRefreshKey((k) => k + 1);
+    }
+    trackEvent('savings_goal_updated', 'savings_goals', { goalId: goal.id, withdrawAmount });
+    showToast(`Withdrew ₹${formatINR(withdrawAmount)} from "${goal.title}"`);
+  };
+
+  const handleCreateGoal = ({ title, target, boostAmount }) => {
+    soundFx.playKeypadClick();
+    const newGoal = {
+      id: `sav_custom_${Date.now().toString(36)}`,
+      title,
+      target,
+      saved: 0,
+      boostAmount: boostAmount || 500
+    };
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      const existing = Array.isArray(curr.moduleState?.customGoals) ? curr.moduleState.customGoals : [];
+      updatedLedger = {
+        ...curr,
+        moduleState: {
+          ...curr.moduleState,
+          customGoals: [...existing, newGoal]
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+    if (updatedLedger) pushDemoSnapshot(activeProfileId, updatedLedger);
+    showToast(`Created goal "${title}" (₹${formatINR(target)})`);
+  };
+
+  const handleUpdateRoundUp = (nextRule) => {
+    soundFx.playKeypadClick();
+    let updatedLedger = null;
+    setLedgers((prev) => {
+      const curr = prev[activeProfileId];
+      if (!curr) return prev;
+      updatedLedger = {
+        ...curr,
+        moduleState: {
+          ...curr.moduleState,
+          roundUpRule: nextRule
+        }
+      };
+      return { ...prev, [activeProfileId]: updatedLedger };
+    });
+    if (updatedLedger) pushDemoSnapshot(activeProfileId, updatedLedger);
+    showToast(nextRule.enabled ? `UPI Round-Up ON (nearest ₹${nextRule.roundTo})` : 'UPI Round-Up turned OFF');
   };
 
   const handleResolveApproval = async (req, decision) => {
@@ -1661,6 +1806,8 @@ export default function MockPayment() {
               <>
                 {paymentStep === 'idle' && workspaceScreen === 'personal' && (
                   <PersonalScreen
+                    profileId={activeProfileId}
+                    personaId={personaConfig.id}
                     balance={activeBalanceRupees}
                     transactions={activeLedger.transactions}
                     moduleState={activeLedger.moduleState}
@@ -1682,11 +1829,17 @@ export default function MockPayment() {
 
                 {paymentStep === 'idle' && workspaceScreen === 'savings' && (
                   <SavingsScreen
+                    profileId={activeProfileId}
+                    personaId={personaConfig.id}
                     balance={activeBalanceRupees}
                     transactions={activeLedger.transactions}
                     moduleState={activeLedger.moduleState}
                     onBack={() => setWorkspaceScreen('personal')}
                     onBoostGoal={handleBoostGoal}
+                    onWithdrawGoal={handleWithdrawGoal}
+                    onCreateGoal={handleCreateGoal}
+                    onUpdateRoundUp={handleUpdateRoundUp}
+                    onOpenInvestments={() => setWorkspaceScreen('investments')}
                     onOpenTotalInsights={() => {
                       setWorkspaceScreen(null);
                       setNavTab('insights');

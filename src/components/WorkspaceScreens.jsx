@@ -12,11 +12,14 @@ import {
   Send,
   CheckCircle2,
   Database,
-  Wallet
+  Wallet,
+  Sparkles,
+  ArrowDownLeft
 } from 'lucide-react';
 import { formatINR } from '../utils/mockData';
 import { finosApi } from '../services/finosApi';
 import { PERSONA_CONFIGS } from '../config/personaEngine';
+import { computeSavingsSummary } from '../utils/savingsModel';
 import DynamicPersonaModules from './DynamicPersonaModules';
 import SpaceInsightsAndHistory from './SpaceInsightsAndHistory';
 
@@ -55,6 +58,8 @@ function ScreenHeader({ title, subtitle, onBack, badge }) {
 
 /* 1. PERSONAL SCREEN (Houses Expenses, Budgets, plus navigation to Savings & Investments) */
 export function PersonalScreen({
+  profileId = 'professional',
+  personaId = 'professional',
   balance,
   transactions,
   moduleState,
@@ -76,6 +81,7 @@ export function PersonalScreen({
     proCfg.modules.find((m) => m.id === 'emis_subscriptions'),
     studentCfg.modules.find((m) => m.id === 'split_bills')
   ].filter(Boolean);
+  const savingsSummary = computeSavingsSummary(personaId, profileId, moduleState);
 
   return (
     <div className="oled-flow-screen">
@@ -98,7 +104,9 @@ export function PersonalScreen({
             <ChevronRight size={15} style={{ color: 'var(--finos-text-muted)' }} />
           </div>
           <strong style={{ fontSize: '0.9rem', color: 'var(--finos-text)' }}>Savings</strong>
-          <span style={{ fontSize: '0.73rem', color: 'var(--finos-text-muted)' }}>Goals &amp; Emergency</span>
+          <span style={{ fontSize: '0.73rem', color: '#00b976', fontWeight: 700 }}>
+            ₹{formatINR(savingsSummary.totalSaved)} · {savingsSummary.overallPct}% of goals
+          </span>
         </button>
 
         <button
@@ -142,58 +150,278 @@ export function PersonalScreen({
   );
 }
 
-/* 2. SAVINGS SCREEN (Nested under Personal) */
+/* 2. SAVINGS SCREEN (Nested under Personal — integrated with UPI Round-Ups, Goals & Liquid Balance) */
 export function SavingsScreen({
+  profileId = 'professional',
+  personaId = 'professional',
   balance,
   transactions,
   moduleState,
   onBack,
   onBoostGoal,
+  onWithdrawGoal,
+  onCreateGoal,
+  onUpdateRoundUp,
+  onOpenInvestments,
   onOpenTotalInsights,
   onOpenTotalHistory
 }) {
-  const teenGoalsMod = PERSONA_CONFIGS.teenager.modules.find((m) => m.id === 'savings_goals');
-  const goals = teenGoalsMod?.data?.goals || [];
-  const boosts = moduleState?.goalBoosts || {};
-  const totalSaved = goals.reduce(
-    (s, g) => s + Math.min(g.target, g.saved + (boosts[g.id] || 0)),
-    0
+  const { goals, totalSaved, totalTarget, overallPct } = computeSavingsSummary(
+    personaId,
+    profileId,
+    moduleState
   );
+  const roundUpRule = moduleState?.roundUpRule || {
+    enabled: false,
+    roundTo: 10,
+    targetGoalId: goals[0]?.id || 'sav_emerg'
+  };
+
+  const [showNewGoal, setShowNewGoal] = useState(false);
+  const [goalTitle, setGoalTitle] = useState('');
+  const [goalTarget, setGoalTarget] = useState('20000');
+  const [goalBoost, setGoalBoost] = useState('500');
+  const [customAmounts, setCustomAmounts] = useState({});
+
+  const handleCreateSubmit = (e) => {
+    e.preventDefault();
+    if (!goalTitle.trim() || Number(goalTarget) <= 0) return;
+    onCreateGoal?.({
+      title: goalTitle.trim(),
+      target: Math.round(Number(goalTarget)),
+      boostAmount: Math.max(100, Math.round(Number(goalBoost) || 500))
+    });
+    setGoalTitle('');
+    setGoalTarget('20000');
+    setShowNewGoal(false);
+  };
 
   return (
     <div className="oled-flow-screen">
       <ScreenHeader
-        title="Savings & Goals"
-        subtitle={`Personal · Total Saved ₹${formatINR(totalSaved)}`}
+        title="Savings & Vaults"
+        subtitle={`Personal · ₹${formatINR(totalSaved)} saved (${overallPct}%)`}
         onBack={onBack}
       />
 
-      <div className="finos-module-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <span className="finos-item-meta">Liquid Balance Available</span>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--finos-text)' }}>
-            ₹{formatINR(balance)}
+      {/* Hero Vault & Liquid Balance Card */}
+      <div className="finos-module-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <span className="finos-item-meta">Total Vault Savings</span>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: '#00b976' }}>
+              ₹{formatINR(totalSaved)}
+            </div>
+            <span className="finos-item-meta" style={{ fontSize: '0.72rem' }}>
+              Target: ₹{formatINR(totalTarget)} · Liquid Balance: ₹{formatINR(balance)}
+            </span>
           </div>
+          <PiggyBank size={26} style={{ color: '#00b976', flexShrink: 0 }} />
         </div>
-        <Wallet size={24} style={{ color: '#00b976' }} />
+        <div className="finos-progress-track">
+          <div className="finos-progress-fill" style={{ width: `${overallPct}%`, background: '#00b976' }} />
+        </div>
+        {onOpenInvestments && (
+          <div className="finos-row-between" style={{ paddingTop: '0.2rem' }}>
+            <span className="finos-item-meta" style={{ fontSize: '0.72rem' }}>
+              Ready to grow surplus?
+            </span>
+            <button
+              type="button"
+              className="finos-text-link"
+              onClick={onOpenInvestments}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              <TrendingUp size={13} /> Move to SIPs
+            </button>
+          </div>
+        )}
       </div>
 
-      <DynamicPersonaModules
-        personaConfig={PERSONA_CONFIGS.teenager}
-        modules={teenGoalsMod ? [teenGoalsMod] : []}
-        balance={balance}
-        transactions={transactions}
-        moduleState={moduleState}
-        showRankingMeta={false}
-        onBoostGoal={onBoostGoal}
-      />
+      {/* UPI Round-Up Auto-Save Integration Card */}
+      <div className="finos-module-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+        <div className="finos-row-between">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <Sparkles size={15} style={{ color: '#00b9f1' }} />
+            <div>
+              <div className="finos-item-title" style={{ fontSize: '0.86rem' }}>UPI Round-Up Auto-Save</div>
+              <div className="finos-item-meta" style={{ fontSize: '0.7rem' }}>
+                Auto-stash spare change on every Scan QR payment
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`finos-action-pill ${roundUpRule.enabled ? 'approve' : ''}`}
+            onClick={() =>
+              onUpdateRoundUp?.({
+                ...roundUpRule,
+                enabled: !roundUpRule.enabled,
+                targetGoalId: roundUpRule.targetGoalId || goals[0]?.id
+              })
+            }
+          >
+            <span>{roundUpRule.enabled ? 'ON' : 'OFF'}</span>
+          </button>
+        </div>
+
+        {roundUpRule.enabled && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem', marginTop: '0.15rem' }}>
+            <select
+              className="finos-input"
+              value={roundUpRule.roundTo || 10}
+              onChange={(e) =>
+                onUpdateRoundUp?.({ ...roundUpRule, roundTo: Number(e.target.value) })
+              }
+            >
+              <option value={10}>Round to ₹10</option>
+              <option value={50}>Round to ₹50</option>
+              <option value={100}>Round to ₹100</option>
+            </select>
+            <select
+              className="finos-input"
+              value={roundUpRule.targetGoalId || goals[0]?.id || ''}
+              onChange={(e) =>
+                onUpdateRoundUp?.({ ...roundUpRule, targetGoalId: e.target.value })
+              }
+            >
+              {goals.map((g) => (
+                <option key={g.id} value={g.id}>
+                  → {g.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* Savings Goals Header + New Goal Form */}
+      <div className="finos-row-between" style={{ padding: '0 0.15rem' }}>
+        <strong style={{ fontSize: '0.88rem', color: 'var(--finos-text)' }}>
+          Active Goals ({goals.length})
+        </strong>
+        <button
+          type="button"
+          className="finos-action-pill"
+          onClick={() => setShowNewGoal((v) => !v)}
+        >
+          <Plus size={12} />
+          <span>{showNewGoal ? 'Cancel' : 'New Goal'}</span>
+        </button>
+      </div>
+
+      {showNewGoal && (
+        <form onSubmit={handleCreateSubmit} className="finos-module-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <input
+            type="text"
+            className="finos-input"
+            placeholder="Goal title (e.g. Bike Downpayment)"
+            value={goalTitle}
+            onChange={(e) => setGoalTitle(e.target.value)}
+            required
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+            <input
+              type="number"
+              className="finos-input"
+              placeholder="Target ₹"
+              min="500"
+              value={goalTarget}
+              onChange={(e) => setGoalTarget(e.target.value)}
+              required
+            />
+            <input
+              type="number"
+              className="finos-input"
+              placeholder="Quick Boost ₹"
+              min="100"
+              value={goalBoost}
+              onChange={(e) => setGoalBoost(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="oled-primary-btn" style={{ padding: '0.55rem' }}>
+            Create Savings Goal
+          </button>
+        </form>
+      )}
+
+      {/* Individual Goals with Quick Boost, Custom Deposit & Withdraw */}
+      <div className="finos-sub-list">
+        {goals.map((goal) => {
+          const customVal = customAmounts[goal.id] ?? '';
+          const customNum = Number(customVal);
+          return (
+            <div key={goal.id} className="finos-module-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              <div className="finos-row-between" style={{ gap: '0.5rem' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div className="finos-item-title">{goal.title}</div>
+                  <div className="finos-item-meta">
+                    ₹{formatINR(goal.currentSaved)} / ₹{formatINR(goal.target)} ({goal.pct}%)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="finos-action-pill"
+                  disabled={goal.isComplete || balance < goal.boostAmount}
+                  onClick={() => onBoostGoal?.(goal)}
+                  style={{ flexShrink: 0 }}
+                >
+                  <Plus size={12} />
+                  <span>{goal.isComplete ? 'Reached' : `+₹${formatINR(goal.boostAmount)}`}</span>
+                </button>
+              </div>
+
+              <div className="finos-progress-track">
+                <div
+                  className="finos-progress-fill"
+                  style={{ width: `${goal.pct}%`, background: goal.isComplete ? '#00b976' : '#00b9f1' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                <input
+                  type="number"
+                  className="finos-input"
+                  placeholder="Custom ₹"
+                  min="50"
+                  value={customVal}
+                  onChange={(e) => setCustomAmounts((p) => ({ ...p, [goal.id]: e.target.value }))}
+                  style={{ flex: 1, padding: '0.35rem 0.55rem', fontSize: '0.78rem' }}
+                />
+                <button
+                  type="button"
+                  className="finos-action-pill"
+                  disabled={goal.isComplete || !Number.isFinite(customNum) || customNum <= 0 || balance < customNum}
+                  onClick={() => {
+                    onBoostGoal?.({ ...goal, boostAmount: Math.round(customNum) });
+                    setCustomAmounts((p) => ({ ...p, [goal.id]: '' }));
+                  }}
+                >
+                  <span>Deposit</span>
+                </button>
+                {onWithdrawGoal && goal.currentSaved > 0 && (
+                  <button
+                    type="button"
+                    className="finos-action-pill"
+                    onClick={() => onWithdrawGoal(goal, Math.min(goal.currentSaved, Math.max(100, customNum || goal.boostAmount)))}
+                    title="Withdraw back to liquid balance"
+                  >
+                    <ArrowDownLeft size={12} />
+                    <span>Withdraw</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
       <SpaceInsightsAndHistory
         space="savings"
         spaceLabel="Savings"
         transactions={transactions}
         balance={balance}
-        extraMeta={{ totalSaved }}
+        extraMeta={{ totalSaved, goalCount: goals.length, overallPct }}
         onOpenTotalInsights={onOpenTotalInsights}
         onOpenTotalHistory={onOpenTotalHistory}
       />

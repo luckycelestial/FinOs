@@ -11,6 +11,7 @@ import {
   ScanLine
 } from 'lucide-react';
 import { formatINR } from '../utils/mockData';
+import { computeSavingsSummary } from '../utils/savingsModel';
 import { formatTxnDateTime, PAYMENT_SOURCE_META, STATUS_META } from '../utils/transactionModel';
 import { STUDENT_DEMO_PROFILES } from '../config/personaEngine';
 import { PersonaIcon } from '../utils/iconMap';
@@ -131,6 +132,7 @@ export default function PersonaDashboard({
     const completedCredits = (transactions || [])
       .filter((t) => t.type === 'credit' && (t.status === 'successful' || t.status === 'completed'))
       .reduce((s, t) => s + Number(t.amount || 0), 0);
+    const savingsSummary = computeSavingsSummary(personaConfig.id, activeProfileId, moduleState);
 
     return (
       <div
@@ -167,25 +169,31 @@ export default function PersonaDashboard({
           style={{
             padding: '0.85rem 0.95rem',
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '0.5rem'
+            gridTemplateColumns: 'repeat(2, 1fr)',
+            gap: '0.65rem'
           }}
         >
           <div>
-            <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Balance</div>
-            <div className="finos-item-amount" style={{ fontSize: '0.88rem', color: '#00b9f1' }}>
+            <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Liquid Balance</div>
+            <div className="finos-item-amount" style={{ fontSize: '0.92rem', color: '#00b9f1' }}>
               ₹{formatINR(balance)}
             </div>
           </div>
           <div>
+            <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Vault Savings ({savingsSummary.overallPct}%)</div>
+            <div className="finos-item-amount" style={{ fontSize: '0.92rem', color: '#00b976' }}>
+              ₹{formatINR(savingsSummary.totalSaved)}
+            </div>
+          </div>
+          <div>
             <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Total Spent</div>
-            <div className="finos-item-amount" style={{ fontSize: '0.88rem' }}>
+            <div className="finos-item-amount" style={{ fontSize: '0.92rem' }}>
               ₹{formatINR(completedDebits)}
             </div>
           </div>
           <div>
             <div className="finos-item-meta" style={{ fontSize: '0.66rem' }}>Total Inflow</div>
-            <div className="finos-item-amount" style={{ fontSize: '0.88rem', color: 'var(--surface-success-text)' }}>
+            <div className="finos-item-amount" style={{ fontSize: '0.92rem', color: 'var(--surface-success-text)' }}>
               ₹{formatINR(completedCredits)}
             </div>
           </div>
