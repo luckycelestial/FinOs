@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../src/app.js';
+import { getDemoToken, authHeaders } from './_authHelper.js';
 import { toPaise } from '../src/domain/money.js';
 import {
   categorizeTransaction,
@@ -150,10 +151,12 @@ test('Immutable ledger + linked category decision + weekly aggregate rebuild + e
   const baseUrl = `http://127.0.0.1:${port}/api/v1`;
 
   try {
+    const tokHostel = await getDemoToken(baseUrl, 'student_hostel');
+
     // 1. Record an unknown-merchant transaction via POST /transactions -> auto-categorized as Uncategorized
     const createRes = await fetch(`${baseUrl}/transactions/student_hostel`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokHostel, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         txnId: 'TXN-IMMUT-1',
         type: 'debit',
@@ -175,7 +178,7 @@ test('Immutable ledger + linked category decision + weekly aggregate rebuild + e
     // 2. Correct category through EXISTING feedback endpoint POST /transactions/learn
     const learnRes = await fetch(`${baseUrl}/transactions/learn`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokHostel, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         profileId: 'student_hostel',
         txnId: 'TXN-IMMUT-1',
@@ -194,7 +197,7 @@ test('Immutable ledger + linked category decision + weekly aggregate rebuild + e
     );
     assert.equal(rawStoredAfter.category, UNCATEGORIZED_CATEGORY);
 
-    const txnRes = await fetch(`${baseUrl}/transactions/student_hostel/TXN-IMMUT-1`);
+    const txnRes = await fetch(`${baseUrl}/transactions/student_hostel/TXN-IMMUT-1`, { headers: authHeaders(tokHostel) });
     const txnBody = await txnRes.json();
     assert.equal(txnBody.transaction.category, 'Food');
     assert.equal(txnBody.transaction.categoryDecision.reasonDetail, 'learned from your correction');
@@ -202,7 +205,7 @@ test('Immutable ledger + linked category decision + weekly aggregate rebuild + e
     // 4. Future categorization for this merchant now predicts 'Food' cleanly
     const catRes = await fetch(`${baseUrl}/transactions/categorize`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(tokHostel, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         profileId: 'student_hostel',
         merchant: { name: 'Mystery Night Kiosk', upiId: 'nightkiosk@okaxis' },
@@ -214,7 +217,7 @@ test('Immutable ledger + linked category decision + weekly aggregate rebuild + e
     assert.equal(catBody.categorization.reason, 'learned from your correction');
 
     // 5. Weekly aggregates reflect rebuilt corrected state view ('Food' includes the ₹350 corrected txn)
-    const aggRes = await fetch(`${baseUrl}/aggregates/student_hostel`);
+    const aggRes = await fetch(`${baseUrl}/aggregates/student_hostel`, { headers: authHeaders(tokHostel) });
     const aggBody = await aggRes.json();
     assert.ok(Array.isArray(aggBody.weekly.rows));
     assert.ok(aggBody.weekly.rows.some((r) => r.category === 'Food' && r.totalDebitPaise >= toPaise(350)));
