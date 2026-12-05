@@ -249,7 +249,8 @@ export const categorizeTransactionSchema = z.object({
     .default({}),
   note: z.string().max(120).optional(),
   amountPaise: z.number().int().min(0).default(0),
-  existingCategory: z.string().max(64).nullable().optional()
+  existingCategory: z.string().max(64).nullable().optional(),
+  txnType: z.enum(['debit', 'credit', 'internal_transfer']).optional()
 });
 
 export const learnCategoryRuleSchema = z.object({
@@ -257,7 +258,10 @@ export const learnCategoryRuleSchema = z.object({
   txnId: z.string().max(100).optional(),
   merchantKey: z.string().min(1).max(120),
   category: z.string().min(1).max(64),
-  entityType: z.enum(['personal', 'business', 'internal_transfer'])
+  entityType: z.enum(['personal', 'business', 'internal_transfer']),
+  merchantName: z.string().max(120).optional(),
+  note: z.string().max(200).optional(),
+  amountPaise: z.number().int().min(0).optional()
 });
 
 export const assistantQuerySchema = z.object({
