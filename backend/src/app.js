@@ -17,6 +17,7 @@ import {
 import { DemoFinancialProvider } from './providers/demoFinancialProvider.js';
 import { createV1Router } from './routes/v1Routes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
+import { createIngestRouter } from './ingestion/ingestRouter.js';
 import { AuthService } from './security/authService.js';
 import { KeyManager } from './security/keyManager.js';
 import { createKmsProvider } from './security/kmsProvider.js';
@@ -74,7 +75,13 @@ export function createApp(overrides = {}) {
   );
 
   app.use(cookieParser());
-  app.use(express.json({ limit: '256kb' }));
+  const jsonParser = express.json({ limit: '256kb' });
+  app.use((req, res, next) => {
+    if (req.path === '/v1/ingest/webhook' || req.path === '/api/v1/ingest/webhook') {
+      return next();
+    }
+    return jsonParser(req, res, next);
+  });
   app.use(attachAuthContext(authService));
   app.use(requireCsrf(authService));
   app.use((req, res, next) => {
@@ -85,6 +92,15 @@ export function createApp(overrides = {}) {
     next();
   });
   app.use(demoGuard);
+
+  app.use(
+    '/v1/ingest',
+    createIngestRouter({ profileRepo, authService, env: config })
+  );
+  app.use(
+    '/api/v1/ingest',
+    createIngestRouter({ profileRepo, authService, env: config })
+  );
 
   app.use(
     '/api/v1',

@@ -13,6 +13,10 @@ import {
   buildCategoryDecisionRecord,
   resolveLatestDecisionsByTxn
 } from '../domain/categorizationEngine.js';
+import {
+  applyPaymentTransition,
+  deriveBalanceAndViews
+} from '../reliability/paymentStateMachine.js';
 
 function clone(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -804,6 +808,9 @@ export class InMemoryDemoRepository extends ProfileRepository {
     this.categoryDecisionsByProfile = {};
     this.weeklyAggregatesByProfile = {};
     this.forecastsByProfile = {};
+    this.webhookInbox = new Map();
+    this.paymentStates = new Map();
+    this.reconciliationTasks = new Map();
   }
 
   async listApprovals(profileId = null) {
@@ -1208,6 +1215,225 @@ export class InMemoryDemoRepository extends ProfileRepository {
     const resolved = this.resolveProfileId(profileId);
     this.forecastsByProfile[resolved] = clone(forecast);
     return clone(forecast);
+  }
+
+  /**
+   * Guarantees idempotent ingestion via (source, eventId) webhook_inbox deduplication,
+   * atomic payment_states transition checks, and ledger event appending.
+   */
+  async ingestEvent(event = {}) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const source = String(event.source || 'webhook').trim();
+    const eventId = String(event.eventId || '').trim();
+    if (!source || !eventId) {
+      throw new Error('ingestEvent requires non-empty source and eventId');
+    }
+    const txnRef = String(event.txnRef || event.txId || eventId).trim();
+    const targetState = String(event.targetState || event.state || '').trim().toUpperCase();
+    const resolvedProfileId = event.profileId ? this.resolveProfileId(event.profileId) : null;
+    const receivedAt = event.receivedAt || new Date().toISOString();
+    const payload = event.payload !== undefined ? event.payload : event;
+
+    const inboxKey = `${source}::${eventId}`;
+    const existingStateRec = this.paymentStates.get(txnRef) || null;
+    const previousState = existingStateRec ? existingStateRec.state : null;
+
+    if (this.webhookInbox.has(inboxKey)) {
+      return {
+        status: 'duplicate',
+        source,
+        eventId,
+        txnRef,
+        state: previousState,
+        previousState
+      };
+    }
+
+    this.webhookInbox.set(inboxKey, {
+      source,
+      eventId,
+      profileId: resolvedProfileId,
+      payload: clone(payload),
+      receivedAt
+    });
+
+    const transition = applyPaymentTransition(previousState, targetState);
+
+    if (!transition.allowed) {
+      return {
+        status: 'ignored_stale',
+        source,
+        eventId,
+        txnRef,
+        state: transition.nextState,
+        previousState: transition.previousState
+      };
+    }
+
+    this.paymentStates.set(txnRef, {
+      txnRef,
+      profileId: resolvedProfileId || existingStateRec?.profileId || null,
+      state: transition.nextState,
+      updatedAt: receivedAt
+    });
+
+    if (resolvedProfileId) {
+      if (!this.eventsByProfile[resolvedProfileId]) {
+        this.eventsByProfile[resolvedProfileId] = [];
+      }
+      this.eventsByProfile[resolvedProfileId].unshift({
+        eventId: event.ledgerEventId || `ingest_${source}_${eventId}`,
+        profileId: resolvedProfileId,
+        eventType: event.eventType || `payment_${transition.nextState.toLowerCase()}`,
+        featureId: event.featureId || 'payments',
+        timestamp: receivedAt,
+        metadata: {
+          ...clone(event.metadata || {}),
+          source,
+          eventId,
+          txnRef,
+          previousState: transition.previousState,
+          state: transition.nextState
+        },
+        rankingWeightMultiplier: event.rankingWeightMultiplier ?? 1.0
+      });
+    }
+
+    return {
+      status: 'applied',
+      source,
+      eventId,
+      txnRef,
+      state: transition.nextState,
+      previousState: transition.previousState
+    };
+  }
+
+  /**
+   * Derives balance and status views from payment_states where ONLY 'SUCCESS' counts.
+   */
+  async getPaymentStateDerivedView(profileId, baseBalancePaise = null) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const resolved = this.resolveProfileId(profileId);
+    const effectiveBase =
+      baseBalancePaise !== null && baseBalancePaise !== undefined
+        ? Number(baseBalancePaise)
+        : Number(this.profiles[resolved]?.financialSnapshot?.balancePaise ?? 0);
+
+    const payloadByTxnRef = new Map();
+    for (const item of this.webhookInbox.values()) {
+      const p = item.payload || {};
+      const ref = String(p.txnRef || p.txId || item.eventId || '').trim();
+      if (!ref) continue;
+      const hasAmount = p.amountPaise !== undefined || p.amount_paise !== undefined;
+      const existing = payloadByTxnRef.get(ref);
+      if (!existing || (hasAmount && !existing.hasAmount) || (hasAmount === existing.hasAmount && item.receivedAt >= existing.receivedAt)) {
+        payloadByTxnRef.set(ref, { payload: p, hasAmount, receivedAt: item.receivedAt });
+      }
+    }
+
+    const states = [];
+    for (const rec of this.paymentStates.values()) {
+      if (rec.profileId !== resolved) continue;
+      const meta = payloadByTxnRef.get(rec.txnRef)?.payload || {};
+      states.push({
+        txnRef: rec.txnRef,
+        profileId: rec.profileId,
+        state: rec.state,
+        type: String(meta.type || 'debit').toLowerCase(),
+        amountPaise: Number(meta.amountPaise ?? meta.amount_paise ?? 0),
+        updatedAt: rec.updatedAt
+      });
+    }
+
+    return {
+      profileId: resolved,
+      ...deriveBalanceAndViews(states, effectiveBase),
+      states: clone(states)
+    };
+  }
+
+  /**
+   * Returns terminal SUCCESS items derived from payment_states + webhook_inbox (never edits ledger).
+   */
+  async getLedgerSuccessItems(profileId = null) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const resolvedFilter = profileId ? this.resolveProfileId(profileId) : null;
+
+    const payloadByTxnRef = new Map();
+    for (const item of this.webhookInbox.values()) {
+      const p = item.payload || {};
+      const ref = String(p.txnRef || p.txId || item.eventId || '').trim();
+      if (!ref) continue;
+      const hasAmount = p.amountPaise !== undefined || p.amount_paise !== undefined;
+      const existing = payloadByTxnRef.get(ref);
+      if (!existing || (hasAmount && !existing.hasAmount) || (hasAmount === existing.hasAmount && item.receivedAt >= existing.receivedAt)) {
+        payloadByTxnRef.set(ref, { payload: p, hasAmount, receivedAt: item.receivedAt });
+      }
+    }
+
+    const results = [];
+    for (const rec of this.paymentStates.values()) {
+      if (rec.state !== 'SUCCESS') continue;
+      if (resolvedFilter && rec.profileId !== resolvedFilter) continue;
+      const meta = payloadByTxnRef.get(rec.txnRef)?.payload || {};
+      results.push({
+        txnRef: rec.txnRef,
+        profileId: rec.profileId,
+        state: rec.state,
+        type: String(meta.type || 'debit').toLowerCase(),
+        amountPaise: Math.round(Number(meta.amountPaise ?? meta.amount_paise ?? 0)),
+        updatedAt: rec.updatedAt
+      });
+    }
+    return clone(results);
+  }
+
+  /**
+   * Persists reconciliation tasks idempotently without modifying any ledger table.
+   */
+  async upsertReconciliationTasks(tasks = []) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const nowIso = new Date().toISOString();
+    const saved = [];
+    for (const task of tasks) {
+      const key = `${task.txnRef}::${task.mismatchType}`;
+      const existing = this.reconciliationTasks.get(key);
+      const record = {
+        taskId: existing?.taskId || task.taskId || `recon_${task.txnRef}_${task.mismatchType}`,
+        txnRef: task.txnRef,
+        profileId: task.profileId ? this.resolveProfileId(task.profileId) : null,
+        mismatchType: task.mismatchType,
+        expectedAmountPaise: task.expectedAmountPaise ?? null,
+        actualAmountPaise: task.actualAmountPaise ?? null,
+        expectedState: task.expectedState ?? null,
+        actualState: task.actualState ?? null,
+        status: task.status || existing?.status || 'open',
+        details: clone(task.details || {}),
+        createdAt: existing?.createdAt || nowIso,
+        updatedAt: nowIso
+      };
+      this.reconciliationTasks.set(key, record);
+      saved.push(clone(record));
+    }
+    return saved;
+  }
+
+  async listReconciliationTasks(profileId = null) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const resolvedFilter = profileId ? this.resolveProfileId(profileId) : null;
+    const all = [...this.reconciliationTasks.values()];
+    return clone(resolvedFilter ? all.filter((t) => t.profileId === resolvedFilter) : all);
   }
 }
 

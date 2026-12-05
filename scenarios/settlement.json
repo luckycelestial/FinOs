@@ -1,0 +1,39 @@
+{
+  "_guarantees": "Reference gateway end-of-day settlement report containing only settled SUCCESS items for reconciliation against the immutable ledger.",
+  "settlementBatchId": "settle_batch_20261205",
+  "source": "razorpay_upi",
+  "items": [
+    {
+      "txnRef": "tx_demo_001",
+      "profileId": "student_hostel",
+      "type": "debit",
+      "amountPaise": 15000,
+      "state": "SUCCESS",
+      "settledAt": "2026-12-05T04:00:00Z"
+    },
+    {
+      "txnRef": "tx_demo_002",
+      "profileId": "student_hostel",
+      "type": "credit",
+      "amountPaise": 100000,
+      "state": "SUCCESS",
+      "settledAt": "2026-12-05T04:00:00Z"
+    },
+    {
+      "txnRef": "tx_demo_005",
+      "profileId": "professional",
+      "type": "debit",
+      "amountPaise": 46500,
+      "state": "SUCCESS",
+      "settledAt": "2026-12-05T04:00:00Z"
+    },
+    {
+      "txnRef": "tx_settle_orphan_001",
+      "profileId": "professional",
+      "type": "debit",
+      "amountPaise": 12000,
+      "state": "SUCCESS",
+      "settledAt": "2026-12-05T04:00:00Z"
+    }
+  ]
+}

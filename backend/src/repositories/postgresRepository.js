@@ -22,12 +22,17 @@ import {
   encryptTransactionRestrictedFields,
   decryptTransactionRestrictedFields
 } from '../security/recordCrypto.js';
+import {
+  applyPaymentTransition,
+  deriveBalanceAndViews
+} from '../reliability/paymentStateMachine.js';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/schema.sql');
 const SECURITY_SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/security_schema.sql');
 const P2_ENCRYPTION_SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/p2_encryption_schema.sql');
+const INGESTION_SCHEMA_SQL_PATH = path.resolve(__dirname, '../db/ingestion_schema.sql');
 
 function deriveAppPoolUrl(databaseUrl) {
   try {
@@ -126,6 +131,10 @@ export class PostgresFinosRepository extends ProfileRepository {
     if (fs.existsSync(P2_ENCRYPTION_SCHEMA_SQL_PATH)) {
       const p2Sql = fs.readFileSync(P2_ENCRYPTION_SCHEMA_SQL_PATH, 'utf8');
       await this.pool.query(p2Sql);
+    }
+    if (process.env.ENABLE_INGESTION === 'true' && fs.existsSync(INGESTION_SCHEMA_SQL_PATH)) {
+      const ingestionSql = fs.readFileSync(INGESTION_SCHEMA_SQL_PATH, 'utf8');
+      await this.pool.query(ingestionSql);
     }
 
     const countRes = await this.pool.query('SELECT COUNT(*)::int AS cnt FROM finos_profiles');
@@ -1269,6 +1278,297 @@ export class PostgresFinosRepository extends ProfileRepository {
     await withRlsTransaction(this.appPool, async (client) => {
       await client.query('DELETE FROM finos_context_cache WHERE profile_id = $1', [resolved]);
     });
+  }
+
+  /**
+   * Guarantees idempotent ingestion via (source, event_id) webhook_inbox deduplication,
+   * atomic payment_states transition checks, and finos_events ledger recording inside
+   * a single PostgreSQL transaction.
+   */
+  async ingestEvent(event = {}) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const source = String(event.source || 'webhook').trim();
+    const eventId = String(event.eventId || '').trim();
+    if (!source || !eventId) {
+      throw new Error('ingestEvent requires non-empty source and eventId');
+    }
+    const txnRef = String(event.txnRef || event.txId || eventId).trim();
+    const targetState = String(event.targetState || event.state || '').trim().toUpperCase();
+    const resolvedProfileId = event.profileId ? this.resolveProfileId(event.profileId) : null;
+    const receivedAt = event.receivedAt || new Date().toISOString();
+    const payload = event.payload !== undefined ? event.payload : event;
+
+    return withRlsTransaction(this.appPool, async (client) => {
+      const inboxRes = await client.query(
+        `INSERT INTO webhook_inbox (source, event_id, profile_id, payload, received_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5)
+         ON CONFLICT (source, event_id) DO NOTHING
+         RETURNING event_id`,
+        [source, eventId, resolvedProfileId, JSON.stringify(payload), receivedAt]
+      );
+
+      const stateRes = await client.query(
+        `SELECT state, profile_id FROM payment_states WHERE txn_ref = $1 FOR UPDATE`,
+        [txnRef]
+      );
+      const previousState = stateRes.rows[0]?.state || null;
+
+      if (inboxRes.rowCount === 0) {
+        return {
+          status: 'duplicate',
+          source,
+          eventId,
+          txnRef,
+          state: previousState,
+          previousState
+        };
+      }
+
+      const transition = applyPaymentTransition(previousState, targetState);
+
+      if (!transition.allowed) {
+        return {
+          status: 'ignored_stale',
+          source,
+          eventId,
+          txnRef,
+          state: transition.nextState,
+          previousState: transition.previousState
+        };
+      }
+
+      await client.query(
+        `INSERT INTO payment_states (txn_ref, profile_id, state, updated_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (txn_ref) DO UPDATE
+         SET state = EXCLUDED.state,
+             profile_id = COALESCE(EXCLUDED.profile_id, payment_states.profile_id),
+             updated_at = EXCLUDED.updated_at`,
+        [txnRef, resolvedProfileId, transition.nextState, receivedAt]
+      );
+
+      if (resolvedProfileId) {
+        await client.query(
+          `INSERT INTO finos_events (event_id, profile_id, event_type, feature_id, timestamp, metadata, ranking_weight_multiplier)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+           ON CONFLICT (event_id) DO NOTHING`,
+          [
+            event.ledgerEventId || `ingest_${source}_${eventId}`,
+            resolvedProfileId,
+            event.eventType || `payment_${transition.nextState.toLowerCase()}`,
+            event.featureId || 'payments',
+            receivedAt,
+            JSON.stringify({
+              ...(event.metadata || {}),
+              source,
+              eventId,
+              txnRef,
+              previousState: transition.previousState,
+              state: transition.nextState
+            }),
+            event.rankingWeightMultiplier ?? 1.0
+          ]
+        );
+      }
+
+      return {
+        status: 'applied',
+        source,
+        eventId,
+        txnRef,
+        state: transition.nextState,
+        previousState: transition.previousState
+      };
+    });
+  }
+
+  /**
+   * Derives balance and status views from payment_states where ONLY 'SUCCESS' counts.
+   */
+  async getPaymentStateDerivedView(profileId, baseBalancePaise = null) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const resolved = this.resolveProfileId(profileId);
+
+    const { rows, effectiveBase } = await withRlsTransaction(this.appPool, async (client) => {
+      let base = baseBalancePaise !== null && baseBalancePaise !== undefined ? Number(baseBalancePaise) : null;
+      if (base === null) {
+        const profRes = await client.query('SELECT balance_paise FROM finos_profiles WHERE profile_id = $1', [resolved]);
+        base = Number(profRes.rows[0]?.balance_paise ?? 0);
+      }
+
+      const res = await client.query(
+        `SELECT DISTINCT ON (ps.txn_ref)
+           ps.txn_ref,
+           ps.profile_id,
+           ps.state,
+           ps.updated_at,
+           wi.payload
+         FROM payment_states ps
+         LEFT JOIN webhook_inbox wi
+           ON COALESCE(wi.payload->>'txnRef', wi.payload->>'txId', wi.event_id) = ps.txn_ref
+         WHERE ps.profile_id = $1
+         ORDER BY ps.txn_ref,
+           (CASE WHEN wi.payload ? 'amountPaise' OR wi.payload ? 'amount_paise' THEN 0 ELSE 1 END),
+           wi.received_at DESC`,
+        [resolved]
+      );
+      return { rows: res.rows, effectiveBase: base };
+    });
+
+    const states = rows.map((r) => {
+      const meta = r.payload || {};
+      return {
+        txnRef: r.txn_ref,
+        profileId: r.profile_id,
+        state: r.state,
+        type: String(meta.type || 'debit').toLowerCase(),
+        amountPaise: Number(meta.amountPaise ?? meta.amount_paise ?? 0),
+        updatedAt: new Date(r.updated_at).toISOString()
+      };
+    });
+
+    return {
+      profileId: resolved,
+      ...deriveBalanceAndViews(states, effectiveBase),
+      states
+    };
+  }
+
+  /**
+   * Returns terminal SUCCESS items from payment_states + webhook_inbox (never edits ledger).
+   */
+  async getLedgerSuccessItems(profileId = null) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const resolvedFilter = profileId ? this.resolveProfileId(profileId) : null;
+
+    const rows = await withRlsTransaction(this.appPool, async (client) => {
+      const res = await client.query(
+        `SELECT DISTINCT ON (ps.txn_ref)
+           ps.txn_ref,
+           ps.profile_id,
+           ps.state,
+           ps.updated_at,
+           wi.payload
+         FROM payment_states ps
+         LEFT JOIN webhook_inbox wi
+           ON COALESCE(wi.payload->>'txnRef', wi.payload->>'txId', wi.event_id) = ps.txn_ref
+         WHERE ps.state = 'SUCCESS'
+           AND ($1::text IS NULL OR ps.profile_id = $1)
+         ORDER BY ps.txn_ref,
+           (CASE WHEN wi.payload ? 'amountPaise' OR wi.payload ? 'amount_paise' THEN 0 ELSE 1 END),
+           wi.received_at DESC`,
+        [resolvedFilter]
+      );
+      return res.rows;
+    });
+
+    return rows.map((r) => {
+      const meta = r.payload || {};
+      return {
+        txnRef: r.txn_ref,
+        profileId: r.profile_id,
+        state: r.state,
+        type: String(meta.type || 'debit').toLowerCase(),
+        amountPaise: Math.round(Number(meta.amountPaise ?? meta.amount_paise ?? 0)),
+        updatedAt: new Date(r.updated_at).toISOString()
+      };
+    });
+  }
+
+  /**
+   * Persists reconciliation tasks idempotently without modifying any ledger table.
+   */
+  async upsertReconciliationTasks(tasks = []) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    if (!tasks.length) return [];
+
+    return withRlsTransaction(this.appPool, async (client) => {
+      const saved = [];
+      for (const task of tasks) {
+        const resolvedPid = task.profileId ? this.resolveProfileId(task.profileId) : null;
+        const taskId = task.taskId || `recon_${task.txnRef}_${task.mismatchType}`;
+        const res = await client.query(
+          `INSERT INTO reconciliation_tasks
+             (task_id, txn_ref, profile_id, mismatch_type, expected_amount_paise, actual_amount_paise, expected_state, actual_state, status, details)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+           ON CONFLICT (txn_ref, mismatch_type) DO UPDATE
+           SET profile_id = COALESCE(EXCLUDED.profile_id, reconciliation_tasks.profile_id),
+               expected_amount_paise = EXCLUDED.expected_amount_paise,
+               actual_amount_paise = EXCLUDED.actual_amount_paise,
+               expected_state = EXCLUDED.expected_state,
+               actual_state = EXCLUDED.actual_state,
+               details = EXCLUDED.details,
+               updated_at = NOW()
+           RETURNING *`,
+          [
+            taskId,
+            task.txnRef,
+            resolvedPid,
+            task.mismatchType,
+            task.expectedAmountPaise ?? null,
+            task.actualAmountPaise ?? null,
+            task.expectedState ?? null,
+            task.actualState ?? null,
+            task.status || 'open',
+            JSON.stringify(task.details || {})
+          ]
+        );
+        const r = res.rows[0];
+        saved.push({
+          taskId: r.task_id,
+          txnRef: r.txn_ref,
+          profileId: r.profile_id,
+          mismatchType: r.mismatch_type,
+          expectedAmountPaise: r.expected_amount_paise !== null ? Number(r.expected_amount_paise) : null,
+          actualAmountPaise: r.actual_amount_paise !== null ? Number(r.actual_amount_paise) : null,
+          expectedState: r.expected_state,
+          actualState: r.actual_state,
+          status: r.status,
+          details: r.details || {},
+          createdAt: new Date(r.created_at).toISOString(),
+          updatedAt: new Date(r.updated_at).toISOString()
+        });
+      }
+      return saved;
+    });
+  }
+
+  async listReconciliationTasks(profileId = null) {
+    if (process.env.ENABLE_INGESTION !== 'true') {
+      throw new Error('Ingestion layer is disabled (set ENABLE_INGESTION=true)');
+    }
+    const resolvedFilter = profileId ? this.resolveProfileId(profileId) : null;
+    const rows = await withRlsTransaction(this.appPool, async (client) => {
+      const res = await client.query(
+        `SELECT * FROM reconciliation_tasks
+         WHERE ($1::text IS NULL OR profile_id = $1)
+         ORDER BY created_at DESC`,
+        [resolvedFilter]
+      );
+      return res.rows;
+    });
+    return rows.map((r) => ({
+      taskId: r.task_id,
+      txnRef: r.txn_ref,
+      profileId: r.profile_id,
+      mismatchType: r.mismatch_type,
+      expectedAmountPaise: r.expected_amount_paise !== null ? Number(r.expected_amount_paise) : null,
+      actualAmountPaise: r.actual_amount_paise !== null ? Number(r.actual_amount_paise) : null,
+      expectedState: r.expected_state,
+      actualState: r.actual_state,
+      status: r.status,
+      details: r.details || {},
+      createdAt: new Date(r.created_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString()
+    }));
   }
 }
 
