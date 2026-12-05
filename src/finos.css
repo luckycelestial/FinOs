@@ -1943,17 +1943,27 @@
   color: rgba(255, 255, 255, 0.76);
 }
 
-.oled-text-input {
+.oled-text-input,
+.finos-input {
   width: 100%;
   background: var(--finos-card);
   border: 1px solid var(--finos-border-strong);
   border-radius: 8px;
-  padding: 0.68rem 0.82rem;
+  padding: 0.62rem 0.78rem;
   color: var(--finos-text);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.16s ease;
 }
 
-.oled-primary-cta {
+.oled-text-input:focus,
+.finos-input:focus {
+  outline: none;
+  border-color: #00b9f1;
+}
+
+.oled-primary-cta,
+.oled-primary-btn {
   width: 100%;
   min-height: 46px;
   padding: 0.75rem 1rem;
@@ -1969,15 +1979,18 @@
   transition: background 0.18s ease, transform 0.14s ease;
 }
 
-.oled-primary-cta:hover:not(:disabled) {
+.oled-primary-cta:hover:not(:disabled),
+.oled-primary-btn:hover:not(:disabled) {
   background: #009fd1;
 }
 
-.oled-primary-cta:active:not(:disabled) {
+.oled-primary-cta:active:not(:disabled),
+.oled-primary-btn:active:not(:disabled) {
   transform: scale(0.98);
 }
 
-.oled-primary-cta:disabled {
+.oled-primary-cta:disabled,
+.oled-primary-btn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
