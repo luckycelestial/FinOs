@@ -580,3 +580,122 @@ export function exportTransactionsCsv(transactions = []) {
 
   return [headers.join(','), ...rows].join('\n');
 }
+
+export function getIsoWeekStart(rawTimestamp) {
+  const ms = Date.parse(rawTimestamp || '');
+  const d = new Date(Number.isFinite(ms) ? ms : Date.now());
+  const utcDay = d.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = utcDay === 0 ? -6 : 1 - utcDay;
+  d.setUTCDate(d.getUTCDate() + diffToMonday);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Pure derived weekly state view rebuildable from immutable transactions + linked category decisions.
+ */
+export function buildWeeklyCategoryView(transactions = [], decisionsByTxn = {}, options = {}) {
+  const bucketMap = new Map();
+  const weekTotalsMap = new Map();
+  let minWeekStart = null;
+  let maxWeekStart = null;
+
+  for (const rawTxn of transactions) {
+    const status = String(rawTxn.status || 'successful').toLowerCase();
+    if (status !== 'successful' && status !== 'completed') continue;
+    if (options.cutoffIso && String(rawTxn.timestamp) > String(options.cutoffIso)) continue;
+
+    const dec = decisionsByTxn[rawTxn.txnId];
+    const category = dec?.finalCategory || rawTxn.category || 'General';
+    const entityType = dec?.entityType || rawTxn.entityId || rawTxn.entityType || 'personal';
+    const amountPaise =
+      typeof rawTxn.amountPaise === 'number' ? rawTxn.amountPaise : toPaise(rawTxn.amount || 0);
+    const weekStart = getIsoWeekStart(rawTxn.timestamp);
+
+    if (!minWeekStart || weekStart < minWeekStart) minWeekStart = weekStart;
+    if (!maxWeekStart || weekStart > maxWeekStart) maxWeekStart = weekStart;
+
+    const rowKey = `${weekStart}::${category}::${entityType}`;
+    if (!bucketMap.has(rowKey)) {
+      bucketMap.set(rowKey, {
+        weekStart,
+        category,
+        entityType,
+        txnCount: 0,
+        totalDebitPaise: 0,
+        totalCreditPaise: 0,
+        netCashPaise: 0
+      });
+    }
+    const row = bucketMap.get(rowKey);
+    row.txnCount += 1;
+
+    if (!weekTotalsMap.has(weekStart)) {
+      weekTotalsMap.set(weekStart, {
+        weekStart,
+        byCategoryPaise: {},
+        totalSpendPaise: 0,
+        totalIncomePaise: 0,
+        internalTransferPaise: 0,
+        netCashPaise: 0
+      });
+    }
+    const wk = weekTotalsMap.get(weekStart);
+
+    const isInternal =
+      rawTxn.type === 'internal_transfer' ||
+      entityType === 'internal_transfer' ||
+      category === 'Savings Goal' ||
+      category === 'Investment';
+
+    if (rawTxn.type === 'credit') {
+      row.totalCreditPaise += amountPaise;
+      row.netCashPaise += amountPaise;
+      if (isInternal) {
+        wk.internalTransferPaise += amountPaise;
+      } else {
+        wk.totalIncomePaise += amountPaise;
+        wk.netCashPaise += amountPaise;
+      }
+    } else if (isInternal) {
+      row.totalDebitPaise += amountPaise;
+      row.netCashPaise -= amountPaise;
+      wk.internalTransferPaise += amountPaise;
+    } else {
+      row.totalDebitPaise += amountPaise;
+      row.netCashPaise -= amountPaise;
+      wk.totalSpendPaise += amountPaise;
+      wk.netCashPaise -= amountPaise;
+      wk.byCategoryPaise[category] = (wk.byCategoryPaise[category] || 0) + amountPaise;
+    }
+  }
+
+  // Continuous chronologically sorted week timeline (zero-filled for empty weeks between min and max)
+  const weeks = [];
+  if (minWeekStart && maxWeekStart) {
+    let cursorMs = Date.parse(`${minWeekStart}T00:00:00Z`);
+    const endMs = Date.parse(`${maxWeekStart}T00:00:00Z`);
+    while (cursorMs <= endMs && weeks.length < 520) {
+      const wkKey = new Date(cursorMs).toISOString().slice(0, 10);
+      weeks.push(
+        weekTotalsMap.get(wkKey) || {
+          weekStart: wkKey,
+          byCategoryPaise: {},
+          totalSpendPaise: 0,
+          totalIncomePaise: 0,
+          internalTransferPaise: 0,
+          netCashPaise: 0
+        }
+      );
+      cursorMs += 7 * 86_400_000;
+    }
+  }
+
+  const rows = [...bucketMap.values()].sort((a, b) =>
+    a.weekStart === b.weekStart ? a.category.localeCompare(b.category) : a.weekStart.localeCompare(b.weekStart)
+  );
+
+  return {
+    rows,
+    weeks
+  };
+}
