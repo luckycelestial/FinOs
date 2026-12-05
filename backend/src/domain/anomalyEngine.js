@@ -1,7 +1,9 @@
 // Statistical Anomaly Detection Engine (Pure JS — Zero Express/LLM Imports)
 // Distinguishes unusual_activity from suspected_fraud and confirmed_fraud.
+// Reads the shared weekly quantile bands (P95 threshold) from forecastEngine when available.
 
 import { formatPaiseINR, toPaise } from './money.js';
+import { getIsoWeekStart } from './transactionService.js';
 
 function getCompletedDebits(transactions = []) {
   return transactions.filter((t) => {
@@ -34,8 +36,37 @@ export function evaluateCandidateTransactionAnomaly({
   transactions = [],
   amountPaise,
   merchant = {},
-  category = 'General'
+  category = 'General',
+  categoryBands = null,
+  now = new Date()
 }) {
+  // Check shared weekly category P95 quantile band first when multi-week history exists
+  const catBand = categoryBands?.[category];
+  if (catBand && catBand.sampleWeeks >= 3 && catBand.p95ThresholdPaise > 0) {
+    const currentWeekKey = getIsoWeekStart((now instanceof Date ? now : new Date()).toISOString());
+    const debits = getCompletedDebits(transactions);
+    const currentWeekCatSpendPaise = debits
+      .filter((t) => (t.category || 'General') === category && getIsoWeekStart(t.timestamp) === currentWeekKey)
+      .reduce((s, t) => s + (typeof t.amountPaise === 'number' ? t.amountPaise : toPaise(t.amount || 0)), 0);
+    const projectedWeekSpendPaise = currentWeekCatSpendPaise + amountPaise;
+
+    if (projectedWeekSpendPaise > catBand.p95ThresholdPaise) {
+      const ratio = catBand.p50Paise > 0 ? projectedWeekSpendPaise / catBand.p50Paise : 2;
+      return {
+        isUnusual: true,
+        insufficientBaseline: false,
+        classification: 'unusual_activity',
+        fraudStatus: 'not_fraud_verified',
+        disclaimer: 'Statistical spending pattern alert — unusual activity is not proof of fraud.',
+        source: 'weekly_p95_band',
+        p95ThresholdPaise: catBand.p95ThresholdPaise,
+        projectedWeekSpendPaise,
+        multiplier: Number(ratio.toFixed(1)),
+        reason: `Paying ₹${formatPaiseINR(amountPaise)} puts weekly ${category} spend at ₹${formatPaiseINR(projectedWeekSpendPaise)}, above your P95 band (₹${formatPaiseINR(catBand.p95ThresholdPaise)}).`
+      };
+    }
+  }
+
   const debits = getCompletedDebits(transactions);
   if (debits.length < 3) {
     return {
@@ -99,11 +130,62 @@ export function evaluateCandidateTransactionAnomaly({
   };
 }
 
-export function detectTransactionAnomalies({ transactions = [], profileId = 'profile', now = new Date() }) {
-  const generatedAt = (now instanceof Date ? now : new Date()).toISOString();
+export function detectTransactionAnomalies({
+  transactions = [],
+  profileId = 'profile',
+  forecast = null,
+  categoryBands = null,
+  weeklyView = null,
+  now = new Date()
+}) {
+  const nowDate = now instanceof Date ? now : new Date();
+  const generatedAt = nowDate.toISOString();
   const debits = getCompletedDebits(transactions);
+  const resolvedBands = categoryBands || forecast?.categoryBands || {};
 
-  if (debits.length < 3) {
+  // Always check shared P95 weekly category bands even across weeks
+  const alerts = [];
+  const latestWeek =
+    weeklyView?.weeks?.[weeklyView.weeks.length - 1] || null;
+  const targetWeekKey = latestWeek?.weekStart || getIsoWeekStart(generatedAt);
+
+  for (const [cat, band] of Object.entries(resolvedBands)) {
+    const p95Limit = Number(band?.currentWeekP95ThresholdPaise ?? band?.p95ThresholdPaise ?? 0);
+    if (!band || p95Limit <= 0 || (band.sampleWeeks || 0) < 3) continue;
+    const weekSpendPaise =
+      typeof band.currentWeekActualPaise === 'number' && band.currentWeekActualPaise > 0
+        ? band.currentWeekActualPaise
+        : debits
+            .filter((t) => (t.category || 'General') === cat && getIsoWeekStart(t.timestamp) === targetWeekKey)
+            .reduce((s, t) => s + (typeof t.amountPaise === 'number' ? t.amountPaise : toPaise(t.amount || 0)), 0);
+
+    if (weekSpendPaise > p95Limit) {
+      const ratio = (weekSpendPaise / p95Limit).toFixed(2);
+      alerts.push({
+        id: `anom_p95_${profileId}_${cat.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${targetWeekKey}`,
+        category: cat,
+        weekStart: targetWeekKey,
+        classification: 'unusual_activity',
+        severity: 'warning',
+        title: `Weekly ${cat} spend exceeded P95 band`,
+        message: `${cat} spend this week (₹${formatPaiseINR(weekSpendPaise)}) crossed your P95 upper forecast band (₹${formatPaiseINR(p95Limit)}).`,
+        disclaimer: 'Unusual activity alert only — distinct from suspected or confirmed fraud.',
+        metric: `${ratio}x P95`,
+        supportingData: {
+          category: cat,
+          weekStart: targetWeekKey,
+          weekSpendPaise,
+          p50BandPaise: band.p50Paise,
+          p90BandPaise: band.p90Paise,
+          p95ThresholdPaise: p95Limit,
+          source: 'forecast_quantile_band'
+        },
+        generatedAt
+      });
+    }
+  }
+
+  if (debits.length < 3 && alerts.length === 0) {
     return {
       insufficientHistory: true,
       disclaimer: 'At least 3 completed transactions are required for statistical anomaly detection.',
@@ -116,7 +198,6 @@ export function detectTransactionAnomalies({ transactions = [], profileId = 'pro
   );
   const medianPaise = getMedian(amounts);
   const { mean, stdDev } = getMeanAndStdDev(amounts);
-  const alerts = [];
 
   // 1. Large amount outliers (>= 2.0x median or mean + 1.6*stdDev)
   const outlierLimit = Math.max(medianPaise * 2, Math.round(mean + 1.6 * stdDev));

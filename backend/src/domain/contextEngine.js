@@ -2,12 +2,20 @@
 // Evaluates four dimensions: Identity, Behaviour, Context, Intent.
 
 import { toPaise } from './money.js';
+import { buildWeeklyCategoryView } from './transactionService.js';
 
 function normalizeCategory(raw) {
   return String(raw || '').trim().toLowerCase();
 }
 
-export function buildFinancialContext({ profile, financialSnapshot, events = [], now = new Date() }) {
+export function buildFinancialContext({
+  profile,
+  financialSnapshot,
+  events = [],
+  decisionsByTxn = {},
+  weeklyView = null,
+  now = new Date()
+}) {
   const nowMs = now instanceof Date ? now.getTime() : Date.parse(now);
   const completedDebits = (financialSnapshot.transactions || []).filter((txn) => {
     const s = txn.status || 'successful';
@@ -18,6 +26,9 @@ export function buildFinancialContext({ profile, financialSnapshot, events = [],
       txn.entityType !== 'internal_transfer'
     );
   });
+
+  const derivedWeeklyView =
+    weeklyView || buildWeeklyCategoryView(financialSnapshot.transactions || [], decisionsByTxn);
 
   // Aggregate transaction-category frequency and spending totals (in integer paise)
   const categoryStats = {};
@@ -105,7 +116,8 @@ export function buildFinancialContext({ profile, financialSnapshot, events = [],
     context: {
       balancePaise,
       modules: financialSnapshot.modules || {},
-      transactions: financialSnapshot.transactions || []
+      transactions: financialSnapshot.transactions || [],
+      weeklyView: derivedWeeklyView
     },
     intent: {
       goals: profile.intent?.goals || [],
