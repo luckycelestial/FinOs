@@ -608,8 +608,9 @@ function buildSeedProfiles() {
         enabledSpaces: { personal: true, family: true, business: false, investments: true }
       },
       familyMembers: [
-        { id: 'fam_priya', name: 'Priya', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 8000 },
-        { id: 'fam_aarav', name: 'Aarav', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 1500 }
+        { id: 'vikram_ananya', name: 'Ananya Sharma', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 12000 },
+        { id: 'vikram_aarav', name: 'Aarav Sharma', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 1500 },
+        { id: 'vikram_kavya', name: 'Kavya Sharma', relationship: 'parent', ageGroup: 'above_18', monthlyAllowance: 6000 }
       ],
       permissions: [
         'upi:initiate_demo_payment',
@@ -632,8 +633,8 @@ function buildSeedProfiles() {
         updatedAt: nowIso,
         transactions: [
           { txnId: 'TXN-VIK-301', amountPaise: toPaise(15000), type: 'internal_transfer', status: 'successful', paymentSource: 'finos', category: 'Investments', entityId: 'internal_transfer', timestamp: new Date(Date.now() - 5 * 3_600_000).toISOString(), merchant: { name: 'Nifty 50 Index SIP', upiId: 'nifty50.sip@mock' } },
-          { txnId: 'TXN-VIK-302', amountPaise: toPaise(8000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Family', entityId: 'personal', timestamp: new Date(Date.now() - 26 * 3_600_000).toISOString(), merchant: { name: 'Priya (Spouse)', upiId: 'priya@mockbank' } },
-          { txnId: 'TXN-VIK-303', amountPaise: toPaise(1500), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 48 * 3_600_000).toISOString(), merchant: { name: 'Aarav (Child)', upiId: 'aarav.teen@mockbank' } }
+          { txnId: 'TXN-VIK-302', amountPaise: toPaise(12000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Family', entityId: 'personal', timestamp: new Date(Date.now() - 26 * 3_600_000).toISOString(), merchant: { name: 'Ananya Sharma (Spouse)', upiId: 'ananya@mockbank' } },
+          { txnId: 'TXN-VIK-303', amountPaise: toPaise(1500), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 48 * 3_600_000).toISOString(), merchant: { name: 'Aarav Sharma (Child)', upiId: 'aarav.teen@mockbank' } }
         ].map((t) => normalizeTransaction(t, { profileId: 'vikram' })),
         modules: {
           portfolio: { value: 485000, monthlySip: 25000, gainPercent: '+15.4%' }
@@ -655,8 +656,9 @@ function buildSeedProfiles() {
         enabledSpaces: { personal: true, family: true, business: true, investments: true }
       },
       familyMembers: [
-        { id: 'fam_priya', name: 'Priya', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 10000 },
-        { id: 'fam_aarav', name: 'Aarav', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 2000 }
+        { id: 'velraj_lakshmi', name: 'Lakshmi Nair', relationship: 'spouse', ageGroup: 'above_18', monthlyAllowance: 18000 },
+        { id: 'velraj_karthik', name: 'Karthik Nair', relationship: 'child', ageGroup: 'below_18', monthlyAllowance: 3500 },
+        { id: 'velraj_sundaram', name: 'Sundaram Nair', relationship: 'parent', ageGroup: 'above_18', monthlyAllowance: 10000 }
       ],
       permissions: [
         'upi:initiate_demo_payment',
@@ -684,7 +686,7 @@ function buildSeedProfiles() {
           { txnId: 'TXN-VEL-401', amountPaise: toPaise(18500), type: 'credit', status: 'successful', paymentSource: 'paytm', category: 'Sales', entityId: 'business', timestamp: new Date(Date.now() - 3 * 3_600_000).toISOString(), merchant: { name: 'Urban Craft Cafe (Client)', upiId: 'urbancraft@mock' } },
           { txnId: 'TXN-VEL-402', amountPaise: toPaise(14500), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Supplier Payment', entityId: 'business', timestamp: new Date(Date.now() - 18 * 3_600_000).toISOString(), merchant: { name: 'Metro Paper & Packaging', upiId: 'metropack@mock' } },
           { txnId: 'TXN-VEL-403', amountPaise: toPaise(10000), type: 'internal_transfer', status: 'successful', paymentSource: 'finos', category: 'Investments', entityId: 'internal_transfer', timestamp: new Date(Date.now() - 36 * 3_600_000).toISOString(), merchant: { name: 'Parag Parikh Flexi SIP', upiId: 'ppfas.sip@mock' } },
-          { txnId: 'TXN-VEL-404', amountPaise: toPaise(2000), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 60 * 3_600_000).toISOString(), merchant: { name: 'Aarav (Child)', upiId: 'aarav.teen@mockbank' } }
+          { txnId: 'TXN-VEL-404', amountPaise: toPaise(3500), type: 'debit', status: 'successful', paymentSource: 'finos', category: 'Allowance', entityId: 'personal', timestamp: new Date(Date.now() - 60 * 3_600_000).toISOString(), merchant: { name: 'Karthik Nair (Child)', upiId: 'karthik.teen@mockbank' } }
         ].map((t) => normalizeTransaction(t, { profileId: 'velraj' })),
         modules: {
           cashFlow: { todaySales: 18500, pendingReceivables: 27900, upcomingOutflows: 26500, hasShortageRisk: false }
